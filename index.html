@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Budget</title>
+  <meta name="description" content="A simple offline monthly budget.">
+  <meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Budget">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn" id="prev-month" aria-label="Previous month">&#8249;</button>
+    <h1 id="month-label">Budget</h1>
+    <button class="icon-btn" id="next-month" aria-label="Next month">&#8250;</button>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <button class="fab" id="add-tx" aria-label="Add transaction">+</button>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a href="#overview" data-tab="overview">Overview</a>
+    <a href="#transactions" data-tab="transactions">Transactions</a>
+    <a href="#charts" data-tab="charts">Charts</a>
+    <a href="#plan" data-tab="plan">Plan</a>
+  </nav>
+
+  <dialog id="dlg">
+    <form id="dlg-form" method="dialog" novalidate></form>
+  </dialog>
+
+  <div id="tip" class="tip" role="status" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <input type="file" id="import-file" accept=".json,application/json" hidden>
+</body>
+</html>

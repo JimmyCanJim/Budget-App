@@ -1,0 +1,419 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as L from '../logic.js';
+
+const readJSON = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
+const V1 = readJSON('v1-state.json');
+const V1_MINIMAL = readJSON('v1-backup-minimal.json');
+const EXPECTED = readJSON('v1-expected.json');
+const V1_RAW = JSON.stringify(V1); // what v1 saveState wrote to localStorage
+const TODAY = '2026-12-21';
+const clone = (x) => structuredClone(x);
+
+function memoryStorage(entries = []) {
+  const map = new Map(entries);
+  return {
+    map,
+    get length() {
+      return map.size;
+    },
+    key: (i) => [...map.keys()][i] ?? null,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+}
+
+const byName = (b, name) => b.categories.find((c) => c.name === name);
+const ids = (list) => list.map((x) => x.id);
+
+test('migrateV1 turns the v1 state into one Household budget and keeps every record', () => {
+  const input = clone(V1);
+  const root = L.migrateV1(L.validateV1(input), { today: TODAY });
+  assert.deepEqual(input, V1, 'v1 data is not mutated');
+  assert.equal(root.version, 2);
+  assert.equal(root.budgets.length, 1);
+  const b = root.budgets[0];
+  assert.equal(root.activeBudgetId, b.id);
+  assert.equal(b.name, 'Household');
+  assert.deepEqual(b.settings, { accent: 'ocean', startDay: 1, split: true, rule: { need: 50, want: 30, saving: 20, combined: false } });
+  assert.equal(b.createdOn, '2026-10-01', 'earliest date in the v1 data');
+  assert.equal(b.dismissedUnspent, null);
+  assert.deepEqual(ids(b.accounts), ids(V1.accounts));
+  assert.deepEqual(ids(b.categories), ids(V1.categories));
+  assert.deepEqual(ids(b.transactions), ids(V1.transactions));
+  assert.deepEqual(ids(b.recurring), ids(V1.recurring));
+  assert.deepEqual(ids(b.reminders), ids(V1.reminders));
+  assert.deepEqual(b.accounts, V1.accounts, 'accounts unchanged');
+  for (const [i, t] of b.transactions.entries()) {
+    const old = V1.transactions[i];
+    assert.deepEqual(t, { ...old, goalId: null }, `transaction ${old.id} keeps its fields`);
+  }
+  for (const [i, r] of b.recurring.entries()) {
+    assert.deepEqual(r, { ...V1.recurring[i], subscription: false, reviewedOn: null });
+  }
+  assert.deepEqual(b.reminders, V1.reminders);
+  assert.deepEqual(b.goals, []);
+  assert.deepEqual(b.wishlist, []);
+  assert.equal(root.lastBackup, '2026-11-30');
+  assert.equal('lastBackup' in b, false);
+});
+
+test('migrateV1 maps v1 category names to emoji and tags', () => {
+  const b = L.migrateV1(L.validateV1(clone(V1)), { today: TODAY }).budgets[0];
+  const expect = {
+    'Rent / Bond': ['🏠', 'need'],
+    Groceries: ['🛒', 'need'],
+    Fuel: ['⛽', 'need'],
+    'Electricity & Water': ['💡', 'need'],
+    'Airtime / Data': ['📱', 'need'],
+    Insurance: ['🛡️', 'need'],
+    'Medical Aid': ['🩺', 'need'],
+    'Eating Out': ['🍔', 'want'],
+    Entertainment: ['🎬', 'want'],
+    Other: ['📦', 'want'],
+    'Pet Food': ['🏷️', 'need'], // unknown name (Assumption A2)
+    Salary: ['💼', null],
+    'Other Income': ['💰', null],
+  };
+  for (const [name, [emoji, tag]] of Object.entries(expect)) {
+    const c = byName(b, name);
+    assert.equal(c.emoji, emoji, `${name} emoji`);
+    assert.equal(c.tag, tag, `${name} tag`);
+    assert.ok(L.CATEGORY_COLOR_KEYS.includes(c.color), `${name} colour is a palette key`);
+    assert.equal(c.rollover, false);
+    assert.equal(c.rolloverFrom, null);
+  }
+  assert.equal(byName(b, 'Groceries').budget, 400000, 'budget kept');
+  assert.equal(byName(b, 'Groceries').accountId, V1.categories.find((c) => c.name === 'Groceries').accountId);
+});
+
+test('upgrade is idempotent and deterministic', () => {
+  const once = L.upgrade(clone(V1), { today: TODAY });
+  assert.deepEqual(L.upgrade(clone(once), { today: TODAY }), once);
+  assert.deepEqual(L.upgrade(JSON.parse(JSON.stringify(once)), { today: TODAY }), once);
+  assert.deepEqual(L.upgrade(clone(V1), { today: TODAY }), once, 'same v1 input gives the same root');
+});
+
+test('upgrade rejects files it cannot read', () => {
+  assert.throws(() => L.upgrade(null), /not a budget backup/);
+  assert.throws(() => L.upgrade('text'), /not a budget backup/);
+  assert.throws(() => L.upgrade({}), /Unsupported backup version/);
+  assert.throws(() => L.upgrade({ version: 'x' }), /Unsupported backup version/);
+  assert.throws(() => L.upgrade({ ...clone(V1), version: 3 }), /^Error: This backup is from a newer version of the app\.$/);
+});
+
+test('v1 rejection cases still reject through upgrade', () => {
+  const bad = (patch) => ({ ...clone(V1), ...patch });
+  assert.throws(() => L.upgrade(bad({ transactions: [{ id: 'x', date: 'nope', type: 'expense', amount: 1 }] })), /transaction/);
+  assert.throws(() => L.upgrade(bad({ accounts: [] })), /no accounts/);
+  assert.throws(() => L.upgrade(bad({ categories: V1.categories.filter((c) => c.kind === 'expense') })), /no income categories/);
+  assert.throws(() => L.upgrade(bad({ recurring: undefined })), /missing/);
+  assert.throws(() => L.upgrade(bad({ reminders: 'x' })), /reminders/);
+  assert.throws(() => L.upgrade(bad({ transactions: [{ ...V1.transactions[0], type: 'save', goalId: 'g' }] })), /transaction/, 'v1 has no save type');
+});
+
+test('a v1 backup without a reminders key imports', () => {
+  const root = L.upgrade(clone(V1_MINIMAL), { today: TODAY });
+  const b = root.budgets[0];
+  assert.deepEqual(b.reminders, []);
+  assert.equal(b.transactions.length, 2);
+  assert.equal(byName(b, 'Groceries').emoji, '🛒');
+  assert.equal(root.lastBackup, '2026-11-28');
+});
+
+test('migrated budget gives the same monthly summaries, history and split as v1', () => {
+  const b = L.upgrade(clone(V1), { today: TODAY }).budgets[0];
+  assert.equal(b.transactions.length, EXPECTED.transactionCount);
+  for (const [key, exp] of Object.entries(EXPECTED.summaries)) {
+    const s = L.periodSummary(b, key);
+    const got = {
+      income: s.income,
+      expense: s.expense,
+      balance: s.balance,
+      totalBudget: s.totalBudget,
+      byCategory: s.byCategory.map((r) => ({ categoryId: r.category.id, spent: r.spent, budget: r.budget, remaining: r.remaining })),
+    };
+    assert.deepEqual(got, exp, `summary ${key}`);
+  }
+  assert.deepEqual(L.history(b, '2027-01', 6), EXPECTED.history);
+  for (const [key, exp] of Object.entries(EXPECTED.allocations)) {
+    const a = L.allocate(b, key);
+    const got = {
+      income: a.income,
+      remainder: a.remainder,
+      shareTotal: a.shareTotal,
+      sharesValid: a.sharesValid,
+      unallocated: a.unallocated,
+      shortfall: a.shortfall,
+      unassignedSpent: a.unassignedSpent,
+      rows: a.rows.map((r) => ({
+        accountId: r.account.id, need: r.need, extra: r.extra, coveredNeed: r.coveredNeed, coveredExtra: r.coveredExtra,
+        fromRemainder: r.fromRemainder, allocated: r.allocated, short: r.short, left: r.left, spent: r.spent,
+      })),
+    };
+    assert.deepEqual(got, exp, `allocate ${key}`);
+  }
+});
+
+test('loadRoot migrates the v1 key once, writes the v2 key and leaves v1 untouched', () => {
+  const storage = memoryStorage([[L.LEGACY_V1_KEY, V1_RAW]]);
+  const { root, problem } = L.loadRoot(storage, { today: TODAY });
+  assert.equal(problem, null);
+  assert.deepEqual(root, L.upgrade(clone(V1), { today: TODAY }));
+  assert.equal(storage.getItem(L.LEGACY_V1_KEY), V1_RAW, 'v1 raw unchanged');
+  assert.deepEqual(JSON.parse(storage.getItem(L.STORAGE_KEY)), root, 'v2 key written');
+  assert.equal(L.STORAGE_KEY, 'budget-app');
+  assert.equal(L.LEGACY_V1_KEY, 'budget-app-v1');
+});
+
+test('loadRoot reads only the v2 key once it exists', () => {
+  const storage = memoryStorage([[L.LEGACY_V1_KEY, V1_RAW]]);
+  const first = L.loadRoot(storage, { today: TODAY }).root;
+  // An old v1 tab keeps writing to the v1 key after the migration: v2 ignores it.
+  const changed = clone(V1);
+  changed.transactions.push({ ...changed.transactions[0], id: 'late-v1-write' });
+  storage.setItem(L.LEGACY_V1_KEY, JSON.stringify(changed));
+  const second = L.loadRoot(storage, { today: TODAY }).root;
+  assert.deepEqual(second, first);
+  assert.equal(storage.getItem(L.LEGACY_V1_KEY), JSON.stringify(changed));
+});
+
+const corruptKeys = (storage) => [...storage.map.keys()].filter((k) => k.startsWith(`${L.STORAGE_KEY}-corrupt-`));
+
+test('loadRoot keeps corrupt v2 data aside once, saves a fresh root and reports it', () => {
+  const storage = memoryStorage([[L.STORAGE_KEY, '{not json']]);
+  const first = L.loadRoot(storage, { today: TODAY });
+  assert.equal(first.root.budgets.length, 1);
+  assert.equal(first.root.budgets[0].transactions.length, 0);
+  const aside = corruptKeys(storage);
+  assert.equal(aside.length, 1);
+  assert.equal(storage.getItem(aside[0]), '{not json');
+  assert.deepEqual(first.problem, { kind: 'set-aside', key: aside[0] });
+  assert.deepEqual(JSON.parse(storage.getItem(L.STORAGE_KEY)), first.root, 'fresh root saved over the unreadable value');
+
+  const second = L.loadRoot(storage, { today: TODAY });
+  assert.equal(second.problem, null, 'reported only once');
+  assert.deepEqual(second.root, first.root);
+  assert.equal(corruptKeys(storage).length, 1, 'copied exactly once across two loads');
+});
+
+test('loadRoot never overwrites unreadable v2 data it could not copy', () => {
+  const storage = memoryStorage([[L.STORAGE_KEY, '{"version":2,"budgets":"half-written']]);
+  storage.setItem = () => {
+    throw new Error('QuotaExceededError');
+  };
+  for (let i = 0; i < 2; i++) {
+    const { root, problem } = L.loadRoot(storage, { today: TODAY });
+    assert.deepEqual(problem, { kind: 'unsaved', key: L.STORAGE_KEY });
+    assert.deepEqual(root.budgets.map((b) => b.name), ['Household']);
+    assert.equal(storage.getItem(L.STORAGE_KEY), '{"version":2,"budgets":"half-written', 'v2 value untouched');
+    assert.equal(corruptKeys(storage).length, 0);
+  }
+});
+
+test('loadRoot removes the unreadable v2 value when the copy fits but the fresh root does not', () => {
+  const storage = memoryStorage([[L.STORAGE_KEY, '{not json']]);
+  const setItem = storage.setItem;
+  storage.setItem = (k, v) => {
+    if (k === L.STORAGE_KEY) throw new Error('QuotaExceededError');
+    setItem(k, v);
+  };
+  const { problem } = L.loadRoot(storage, { today: TODAY });
+  assert.equal(problem.kind, 'set-aside');
+  assert.equal(storage.getItem(L.STORAGE_KEY), null, 'no second copy on the next launch');
+  assert.equal(storage.getItem(problem.key), '{not json');
+});
+
+test('loadRoot on a fresh install starts with one Household budget and writes nothing', () => {
+  const storage = memoryStorage();
+  const { root, problem } = L.loadRoot(storage, { today: TODAY });
+  assert.equal(problem, null);
+  assert.equal(root.version, 2);
+  assert.deepEqual(root.budgets.map((b) => b.name), ['Household']);
+  assert.equal(root.activeBudgetId, root.budgets[0].id);
+  assert.equal(root.lastBackup, null);
+  assert.equal(storage.length, 0);
+});
+
+test('loadRoot ignores an unreadable v1 key without touching it', () => {
+  const storage = memoryStorage([[L.LEGACY_V1_KEY, '{broken']]);
+  const { root } = L.loadRoot(storage, { today: TODAY });
+  assert.deepEqual(root.budgets.map((b) => b.name), ['Household']);
+  assert.equal(storage.getItem(L.LEGACY_V1_KEY), '{broken');
+  assert.equal(storage.getItem(L.STORAGE_KEY), null);
+});
+
+test('loadRoot still returns the migrated data when the v2 write fails', () => {
+  const storage = memoryStorage([[L.LEGACY_V1_KEY, V1_RAW]]);
+  storage.setItem = () => {
+    throw new Error('QuotaExceededError');
+  };
+  const { root, problem } = L.loadRoot(storage, { today: TODAY });
+  assert.equal(problem, null);
+  assert.equal(root.budgets[0].transactions.length, V1.transactions.length);
+});
+
+test('saveRoot writes the root under the v2 key', () => {
+  const storage = memoryStorage();
+  const root = L.freshRoot({ today: TODAY });
+  L.saveRoot(storage, root);
+  assert.deepEqual(JSON.parse(storage.getItem('budget-app')), root);
+});
+
+test('restoring a v1 backup adds a "Household (restored)" budget and keeps the others', () => {
+  const root = L.upgrade(clone(V1), { today: TODAY });
+  const trip = L.createBudget({ name: 'Trip', today: TODAY });
+  L.addBudget(root, trip);
+  const before = clone(root.budgets);
+
+  const res = L.restoreBackup(root, clone(V1_MINIMAL), { today: TODAY });
+  assert.equal(res.kind, 'v1');
+  assert.equal(res.root.budgets.length, before.length + 1);
+  assert.deepEqual(res.root.budgets.slice(0, before.length), before, 'existing budgets unchanged');
+  assert.deepEqual(root.budgets, before, 'input root not mutated');
+  const added = res.root.budgets.at(-1);
+  assert.equal(added, res.budget);
+  assert.equal(added.name, 'Household (restored)');
+  assert.equal(res.root.activeBudgetId, added.id);
+  assert.ok(!before.some((b) => b.id === added.id), 'new budget id');
+  assert.deepEqual(ids(added.transactions), ['t1', 't2'], 'v1 record ids kept');
+
+  const again = L.restoreBackup(res.root, clone(V1_MINIMAL), { today: TODAY });
+  assert.equal(again.root.budgets.length, before.length + 2, 'restoring twice gives two budgets');
+  assert.notEqual(again.budget.id, added.id);
+});
+
+test('restoring a v1 backup into an empty root makes it the only budget, named Household', () => {
+  const empty = { version: 2, activeBudgetId: null, budgets: [], lastBackup: null };
+  const res = L.restoreBackup(empty, clone(V1_MINIMAL), { today: TODAY });
+  assert.deepEqual(res.root.budgets.map((b) => b.name), ['Household']);
+  assert.equal(res.root.activeBudgetId, res.budget.id);
+});
+
+test('restoring a v2 backup replaces everything', () => {
+  const root = L.freshRoot({ today: TODAY });
+  const file = L.upgrade(clone(V1), { today: TODAY });
+  L.addBudget(file, L.createBudget({ name: 'Trip', today: TODAY }));
+  const res = L.restoreBackup(root, JSON.parse(L.exportRoot(file)), { today: TODAY });
+  assert.equal(res.kind, 'v2');
+  assert.deepEqual(res.root, file);
+});
+
+test('createBudget builds a Household budget from the template', () => {
+  const b = L.createBudget({ name: 'Trip', today: TODAY });
+  assert.equal(b.name, 'Trip');
+  assert.equal(b.createdOn, TODAY);
+  assert.deepEqual(b.settings, { accent: 'ocean', startDay: 1, split: true, rule: { need: 50, want: 30, saving: 20, combined: false } });
+  assert.deepEqual(b.accounts.map((a) => [a.name, a.share, a.extra]), [['Credit', 0, 0], ['Debit', 0, 0], ['Savings', 100, 0]]);
+  const debit = b.accounts[1];
+  assert.ok(L.categoriesOfKind(b, 'expense').every((c) => c.accountId === debit.id && c.emoji && c.tag && c.color));
+  assert.ok(L.categoriesOfKind(b, 'income').every((c) => c.accountId === null && c.tag === null && c.emoji));
+  assert.deepEqual(L.categoriesOfKind(b, 'income').map((c) => c.name), ['Salary', 'Other Income']);
+  assert.equal(byName(b, 'Eating Out').tag, 'want');
+  assert.deepEqual([b.transactions, b.recurring, b.reminders, b.goals, b.wishlist], [[], [], [], [], []]);
+  const other = L.createBudget({ name: 'Trip', today: TODAY });
+  assert.notEqual(other.id, b.id);
+  assert.notEqual(other.accounts[0].id, b.accounts[0].id);
+  assert.deepEqual(L.normaliseBudget(clone(b)), b, 'already normalised');
+});
+
+test('createBudget accepts a start day and split setting', () => {
+  const b = L.createBudget({ name: 'Side', startDay: 25, split: false, today: TODAY });
+  assert.equal(b.settings.startDay, 25);
+  assert.equal(b.settings.split, false);
+});
+
+test('addBudget makes the new budget active; deleteBudget refuses the last and re-points the active one', () => {
+  const root = L.freshRoot({ today: TODAY });
+  const home = root.budgets[0];
+  assert.equal(L.deleteBudget(root, home.id).ok, false);
+  assert.equal(root.budgets.length, 1);
+
+  const trip = L.createBudget({ name: 'Trip', today: TODAY });
+  L.addBudget(root, trip);
+  assert.equal(root.activeBudgetId, trip.id);
+  assert.equal(L.activeBudget(root), trip);
+
+  assert.equal(L.deleteBudget(root, trip.id).ok, true);
+  assert.equal(root.activeBudgetId, home.id);
+  assert.deepEqual(root.budgets, [home]);
+
+  const side = L.createBudget({ name: 'Side', today: TODAY });
+  L.addBudget(root, side);
+  root.activeBudgetId = home.id;
+  L.deleteBudget(root, side.id);
+  assert.equal(root.activeBudgetId, home.id, 'deleting another budget keeps the active one');
+  assert.equal(L.deleteBudget(root, 'missing').ok, false);
+});
+
+test('validateRoot repairs a dangling activeBudgetId and fills defaults for optional fields', () => {
+  const root = L.upgrade(clone(V1), { today: TODAY });
+  const raw = clone(root);
+  raw.activeBudgetId = 'gone';
+  const b = raw.budgets[0];
+  delete b.settings;
+  delete b.goals;
+  delete b.wishlist;
+  delete b.dismissedUnspent;
+  delete b.categories[0].emoji;
+  delete b.categories[0].tag;
+  delete b.categories[0].color;
+  delete b.transactions[0].goalId;
+  delete b.recurring[0].subscription;
+  const fixed = L.validateRoot(raw, { today: TODAY });
+  assert.equal(fixed.activeBudgetId, root.budgets[0].id);
+  assert.deepEqual(fixed, root, 'defaults restore the same values');
+});
+
+test('validateRoot keeps valid settings and replaces invalid ones with defaults', () => {
+  const root = L.upgrade(clone(V1), { today: TODAY });
+  const raw = clone(root);
+  raw.budgets[0].settings = { accent: 'teal', startDay: 25, split: false, rule: { need: 80, want: 0, saving: 20, combined: true } };
+  assert.deepEqual(L.validateRoot(clone(raw)).budgets[0].settings, raw.budgets[0].settings);
+  raw.budgets[0].settings = { accent: 'neon', startDay: 40, split: 'yes', rule: { need: 50, want: 50, saving: 50, combined: false } };
+  assert.deepEqual(L.validateRoot(clone(raw)).budgets[0].settings, { accent: 'ocean', startDay: 1, split: true, rule: { need: 50, want: 30, saving: 20, combined: false } });
+});
+
+test('validateRoot accepts save/withdraw with a goal and rejects broken budgets', () => {
+  const root = L.upgrade(clone(V1), { today: TODAY });
+  const withTx = (t) => {
+    const r = clone(root);
+    r.budgets[0].transactions.push({ id: 'n', date: '2026-12-01', amount: 100, categoryId: null, accountId: null, note: '', ...t });
+    return r;
+  };
+  assert.doesNotThrow(() => L.validateRoot(withTx({ type: 'save', goalId: 'g1' })));
+  assert.doesNotThrow(() => L.validateRoot(withTx({ type: 'withdraw', goalId: 'g1' })));
+  assert.throws(() => L.validateRoot(withTx({ type: 'save', goalId: null })), /transaction/);
+  assert.throws(() => L.validateRoot(withTx({ type: 'refund' })), /transaction/);
+  assert.throws(() => L.validateRoot({ ...clone(root), budgets: [] }), /no budgets/);
+  const noExpense = clone(root);
+  noExpense.budgets[0].categories = noExpense.budgets[0].categories.filter((c) => c.kind === 'income');
+  assert.throws(() => L.validateRoot(noExpense), /no expense categories/);
+  const dup = clone(root);
+  dup.budgets.push(clone(dup.budgets[0]));
+  assert.throws(() => L.validateRoot(dup), /duplicate/);
+  const noName = clone(root);
+  delete noName.budgets[0].name;
+  assert.throws(() => L.validateRoot(noName), /invalid budget/);
+});
+
+test('eraseAllKeys removes every budget-app key and nothing else', () => {
+  const storage = memoryStorage([
+    ['budget-app', '{}'],
+    ['budget-app-v1', '{}'],
+    ['budget-app-corrupt-123', 'x'],
+    ['other-app', 'keep'],
+    // Other apps on the same GitHub Pages origin:
+    ['budget-apple-store', 'keep'],
+    ['budget-app-v3-other', 'keep'],
+  ]);
+  L.eraseAllKeys(storage);
+  assert.deepEqual([...storage.map.keys()], ['other-app', 'budget-apple-store', 'budget-app-v3-other']);
+});
+
+test('exportRoot writes the whole root as JSON', () => {
+  const root = L.upgrade(clone(V1), { today: TODAY });
+  assert.deepEqual(JSON.parse(L.exportRoot(root)), root);
+});

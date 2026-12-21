@@ -1,11 +1,31 @@
 // Offline cache for the app shell. Bump VERSION whenever any cached file changes.
-const VERSION = 'budget-v1';
+const VERSION = 'budget-v2.1';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './logic.js',
+  './lib/ids.js',
+  './lib/dates.js',
+  './lib/money.js',
+  './lib/period.js',
+  './lib/palette.js',
+  './lib/templates.js',
+  './lib/store.js',
+  './lib/budget.js',
+  './lib/split.js',
+  './lib/recurring.js',
+  './lib/io.js',
+  './ui/dom.js',
+  './ui/store.js',
+  './ui/dialog.js',
+  './ui/forms.js',
+  './ui/switcher.js',
+  './ui/views/home.js',
+  './ui/views/activity.js',
+  './ui/views/insights.js',
+  './ui/views/plan.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -21,7 +41,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      // Only this app's old caches: the GitHub Pages origin is shared with other apps.
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('budget-') && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

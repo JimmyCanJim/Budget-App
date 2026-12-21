@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "accounts": [
+    {
+      "id": "a1",
+      "name": "Cheque",
+      "extra": 0,
+      "share": 100
+    }
+  ],
+  "categories": [
+    {
+      "id": "c1",
+      "name": "Groceries",
+      "kind": "expense",
+      "budget": 200000,
+      "accountId": "a1"
+    },
+    {
+      "id": "c2",
+      "name": "Salary",
+      "kind": "income",
+      "budget": 0,
+      "accountId": null
+    }
+  ],
+  "transactions": [
+    {
+      "id": "t1",
+      "type": "income",
+      "amount": 1500000,
+      "categoryId": "c2",
+      "accountId": null,
+      "date": "2026-11-25",
+      "note": ""
+    },
+    {
+      "id": "t2",
+      "type": "expense",
+      "amount": 45000,
+      "categoryId": "c1",
+      "accountId": "a1",
+      "date": "2026-11-27",
+      "note": "Milk"
+    }
+  ],
+  "recurring": [],
+  "lastBackup": "2026-11-28"
+}

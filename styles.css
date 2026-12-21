@@ -63,13 +63,35 @@ button, input, select { font: inherit; color: inherit; }
   position: sticky;
   top: 0;
   z-index: 5;
+  padding: calc(env(safe-area-inset-top) + 8px) 12px 4px;
+  background: var(--page);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-row { display: flex; align-items: center; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.chip-caret { color: var(--text-2); font-size: 0.8rem; }
+
+.period-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
-  background: var(--page);
-  border-bottom: 1px solid var(--border);
 }
 
 .topbar h1 {
@@ -295,6 +317,20 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 dialog form { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
 dialog h3 { margin: 0; font-size: 1.1rem; }
 
+/* Bottom sheet variant of the dialog. */
+dialog.sheet {
+  width: min(560px, 100vw);
+  max-width: 100vw;
+  max-height: 85dvh;
+  margin: auto auto 0;
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+}
+dialog.sheet form { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+
+.budget-item { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.budget-list .set-row[aria-current="true"] { font-weight: 600; }
+
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field > span { font-size: 0.85rem; color: var(--text-2); }
 .field input, .field select {
@@ -394,6 +430,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .note { margin: 0 0 10px; font-size: 0.85rem; color: var(--text-2); }
 .note.bad, .warn-text { color: var(--critical-text); font-weight: 600; }
+.notice { margin-bottom: 12px; border-color: var(--critical-text); }
+.notice .note { margin: 0; }
 
 .acc-row { display: flex; align-items: center; gap: 4px; }
 .acc-row .set-row { flex: 1; min-width: 0; }

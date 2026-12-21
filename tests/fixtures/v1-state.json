@@ -1,0 +1,409 @@
+{
+  "version": 1,
+  "accounts": [
+    {
+      "id": "mxx9lz9130fs2u",
+      "name": "Credit",
+      "extra": 0,
+      "share": 0
+    },
+    {
+      "id": "mxx9lz91u368ht",
+      "name": "Debit",
+      "extra": 0,
+      "share": 30
+    },
+    {
+      "id": "mxx9lz91iljcte",
+      "name": "Savings",
+      "extra": 200000,
+      "share": 70
+    }
+  ],
+  "categories": [
+    {
+      "id": "mxx9lz91ixa49l",
+      "name": "Rent / Bond",
+      "kind": "expense",
+      "budget": 800000,
+      "accountId": "mxx9lz91u368ht"
+    },
+    {
+      "id": "mxx9lz91khwbin",
+      "name": "Groceries",
+      "kind": "expense",
+      "budget": 400000,
+      "accountId": "mxx9lz9130fs2u"
+    },
+    {
+      "id": "mxx9lz9173siox",
+      "name": "Fuel",
+      "kind": "expense",
+      "budget": 150000,
+      "accountId": "mxx9lz91u368ht"
+    },
+    {
+      "id": "mxx9lz91brxyfc",
+      "name": "Electricity & Water",
+      "kind": "expense",
+      "budget": 120000,
+      "accountId": "mxx9lz91u368ht"
+    },
+    {
+      "id": "mxx9lz91r3dgb2",
+      "name": "Airtime / Data",
+      "kind": "expense",
+      "budget": 0,
+      "accountId": "mxx9lz91u368ht"
+    },
+    {
+      "id": "mxx9lz91rozknn",
+      "name": "Insurance",
+      "kind": "expense",
+      "budget": 40000,
+      "accountId": "mxx9lz91u368ht"
+    },
+    {
+      "id": "mxx9lz91xyo2w6",
+      "name": "Medical Aid",
+      "kind": "expense",
+      "budget": 250000,
+      "accountId": "mxx9lz91iljcte"
+    },
+    {
+      "id": "mxx9lz91mtfzfo",
+      "name": "Eating Out",
+      "kind": "expense",
+      "budget": 100000,
+      "accountId": "mxx9lz9130fs2u"
+    },
+    {
+      "id": "mxx9lz91ivhce8",
+      "name": "Entertainment",
+      "kind": "expense",
+      "budget": 50000,
+      "accountId": "mxx9lz9130fs2u"
+    },
+    {
+      "id": "mxx9lz91n0b3m0",
+      "name": "Other",
+      "kind": "expense",
+      "budget": 0,
+      "accountId": "mxx9lz91u368ht"
+    },
+    {
+      "id": "mxx9lz91ya8qwb",
+      "name": "Salary",
+      "kind": "income",
+      "budget": 0,
+      "accountId": null
+    },
+    {
+      "id": "mxx9lz91qap3q3",
+      "name": "Other Income",
+      "kind": "income",
+      "budget": 0,
+      "accountId": null
+    },
+    {
+      "id": "mxx9lz91s1n5mi",
+      "name": "Pet Food",
+      "kind": "expense",
+      "budget": 60000,
+      "accountId": "mxx9lz9130fs2u"
+    }
+  ],
+  "transactions": [
+    {
+      "id": "mxx9lz91aj6x4l",
+      "type": "expense",
+      "amount": 800000,
+      "categoryId": "mxx9lz91ixa49l",
+      "accountId": "mxx9lz91u368ht",
+      "date": "2026-10-01",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91wvzbzr",
+      "type": "expense",
+      "amount": 132550,
+      "categoryId": "mxx9lz91khwbin",
+      "accountId": "mxx9lz9130fs2u",
+      "date": "2026-10-04",
+      "note": "Weekly shop"
+    },
+    {
+      "id": "mxx9lz91uuucxb",
+      "type": "expense",
+      "amount": 68000,
+      "categoryId": "mxx9lz9173siox",
+      "accountId": "mxx9lz91u368ht",
+      "date": "2026-10-11",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91qz51en",
+      "type": "expense",
+      "amount": 42000,
+      "categoryId": "mxx9lz91s1n5mi",
+      "accountId": "mxx9lz9130fs2u",
+      "date": "2026-10-18",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz915mv3s1",
+      "type": "expense",
+      "amount": 25000,
+      "categoryId": "mxx9lz91ivhce8",
+      "accountId": "acc-closed",
+      "date": "2026-10-22",
+      "note": "Old card"
+    },
+    {
+      "id": "mxx9lz914j8k1w",
+      "type": "income",
+      "amount": 2500000,
+      "categoryId": "mxx9lz91ya8qwb",
+      "accountId": null,
+      "date": "2026-10-25",
+      "note": "October salary"
+    },
+    {
+      "id": "mxx9lz91mkha56",
+      "type": "expense",
+      "amount": 800000,
+      "categoryId": "mxx9lz91ixa49l",
+      "accountId": "mxx9lz91u368ht",
+      "date": "2026-11-01",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91ggmwbx",
+      "type": "income",
+      "amount": 150000,
+      "categoryId": "mxx9lz91qap3q3",
+      "accountId": null,
+      "date": "2026-11-06",
+      "note": "Sold bike"
+    },
+    {
+      "id": "mxx9lz91dpip3n",
+      "type": "expense",
+      "amount": 118000,
+      "categoryId": "mxx9lz91khwbin",
+      "accountId": "mxx9lz9130fs2u",
+      "date": "2026-11-08",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91pnghl8",
+      "type": "expense",
+      "amount": 96500,
+      "categoryId": "mxx9lz91brxyfc",
+      "accountId": "mxx9lz91u368ht",
+      "date": "2026-11-14",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91ytjxfj",
+      "type": "expense",
+      "amount": 245000,
+      "categoryId": "mxx9lz91xyo2w6",
+      "accountId": "mxx9lz91iljcte",
+      "date": "2026-11-20",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz918vq4cq",
+      "type": "expense",
+      "amount": 38500,
+      "categoryId": "mxx9lz91mtfzfo",
+      "accountId": "mxx9lz9130fs2u",
+      "date": "2026-11-21",
+      "note": "Pizza, \"extra cheese\""
+    },
+    {
+      "id": "mxx9lz91iu3ruw",
+      "type": "income",
+      "amount": 2500000,
+      "categoryId": "mxx9lz91ya8qwb",
+      "accountId": null,
+      "date": "2026-11-25",
+      "note": "November salary"
+    },
+    {
+      "id": "mxx9lz91u1mjxl",
+      "type": "expense",
+      "amount": 72000,
+      "categoryId": "mxx9lz9173siox",
+      "accountId": "mxx9lz91u368ht",
+      "date": "2026-11-28",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91f709sr",
+      "type": "expense",
+      "amount": 800000,
+      "categoryId": "mxx9lz91ixa49l",
+      "accountId": "mxx9lz91u368ht",
+      "date": "2026-12-01",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91v8pfrc",
+      "type": "expense",
+      "amount": 141000,
+      "categoryId": "mxx9lz91khwbin",
+      "accountId": "mxx9lz9130fs2u",
+      "date": "2026-12-03",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91goh7j8",
+      "type": "expense",
+      "amount": 29900,
+      "categoryId": "mxx9lz91r3dgb2",
+      "accountId": "mxx9lz91u368ht",
+      "date": "2026-12-07",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91xwginb",
+      "type": "expense",
+      "amount": 55000,
+      "categoryId": "mxx9lz91mtfzfo",
+      "accountId": "mxx9lz9130fs2u",
+      "date": "2026-12-12",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz91qpgic4",
+      "type": "expense",
+      "amount": 64000,
+      "categoryId": "mxx9lz9173siox",
+      "accountId": "mxx9lz91u368ht",
+      "date": "2026-12-15",
+      "note": ""
+    },
+    {
+      "id": "mxx9lz92wdruk7",
+      "date": "2026-10-26",
+      "type": "expense",
+      "amount": 17900,
+      "categoryId": "mxx9lz91ivhce8",
+      "accountId": "mxx9lz9130fs2u",
+      "note": "Netflix",
+      "recurringId": "mxx9lz91tjbi36"
+    },
+    {
+      "id": "mxx9lz92uqeoqt",
+      "date": "2026-11-26",
+      "type": "expense",
+      "amount": 19900,
+      "categoryId": "mxx9lz91ivhce8",
+      "accountId": "mxx9lz9130fs2u",
+      "note": "Netflix",
+      "recurringId": "mxx9lz91tjbi36"
+    },
+    {
+      "id": "mxx9lz92w26dpe",
+      "date": "2026-10-01",
+      "type": "expense",
+      "amount": 45000,
+      "categoryId": "mxx9lz91rozknn",
+      "accountId": "mxx9lz91u368ht",
+      "note": "Car insurance",
+      "recurringId": "mxx9lz911kw8rt"
+    },
+    {
+      "id": "mxx9lz921mt9ke",
+      "date": "2026-11-01",
+      "type": "expense",
+      "amount": 45000,
+      "categoryId": "mxx9lz91rozknn",
+      "accountId": "mxx9lz91u368ht",
+      "note": "Car insurance",
+      "recurringId": "mxx9lz911kw8rt"
+    },
+    {
+      "id": "mxx9lz92eiobyd",
+      "date": "2026-12-01",
+      "type": "expense",
+      "amount": 45000,
+      "categoryId": "mxx9lz91rozknn",
+      "accountId": "mxx9lz91u368ht",
+      "note": "Car insurance",
+      "recurringId": "mxx9lz911kw8rt"
+    }
+  ],
+  "recurring": [
+    {
+      "id": "mxx9lz91tjbi36",
+      "type": "expense",
+      "amount": 19900,
+      "categoryId": "mxx9lz91ivhce8",
+      "accountId": "mxx9lz9130fs2u",
+      "note": "Netflix",
+      "day": 26,
+      "startMonth": "2026-10",
+      "generated": [
+        "2026-10",
+        "2026-11"
+      ]
+    },
+    {
+      "id": "mxx9lz911kw8rt",
+      "type": "expense",
+      "amount": 45000,
+      "categoryId": "mxx9lz91rozknn",
+      "accountId": "mxx9lz91u368ht",
+      "note": "Car insurance",
+      "day": 1,
+      "startMonth": "2026-10",
+      "generated": [
+        "2026-10",
+        "2026-11",
+        "2026-12"
+      ]
+    }
+  ],
+  "reminders": [
+    {
+      "id": "mxx9lz919y7k0z",
+      "title": "Netflix price increase",
+      "date": "2026-11-10",
+      "leadDays": 7,
+      "amount": null,
+      "recurringId": "mxx9lz91tjbi36",
+      "newAmount": 19900,
+      "newNote": null,
+      "applied": true,
+      "dismissed": false
+    },
+    {
+      "id": "mxx9lz91kt1k61",
+      "title": "New car insurer",
+      "date": "2027-02-01",
+      "leadDays": 14,
+      "amount": null,
+      "recurringId": "mxx9lz911kw8rt",
+      "newAmount": 52000,
+      "newNote": "Car insurance (new insurer)",
+      "applied": false,
+      "dismissed": false
+    },
+    {
+      "id": "mxx9lz91ouh060",
+      "title": "Licence disc renewal",
+      "date": "2026-11-05",
+      "leadDays": 14,
+      "amount": 50400,
+      "recurringId": null,
+      "newAmount": null,
+      "newNote": null,
+      "applied": false,
+      "dismissed": true
+    }
+  ],
+  "lastBackup": "2026-11-30"
+}

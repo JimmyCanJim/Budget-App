@@ -19,9 +19,18 @@
 </head>
 <body>
   <header class="topbar">
-    <button class="icon-btn" id="prev-month" aria-label="Previous month">&#8249;</button>
-    <h1 id="month-label">Budget</h1>
-    <button class="icon-btn" id="next-month" aria-label="Next month">&#8250;</button>
+    <div class="topbar-row">
+      <button type="button" class="chip" id="switcher-btn" aria-haspopup="dialog" aria-label="Switch budget">
+        <span class="chip-dot" aria-hidden="true"></span>
+        <span class="chip-name" id="budget-name">Budget</span>
+        <span class="chip-caret" aria-hidden="true">&#9662;</span>
+      </button>
+    </div>
+    <div class="period-strip">
+      <button class="icon-btn" id="prev-period" aria-label="Previous period">&#8249;</button>
+      <h1 id="period-label">Budget</h1>
+      <button class="icon-btn" id="next-period" aria-label="Next period">&#8250;</button>
+    </div>
   </header>
 
   <main id="view" tabindex="-1"></main>

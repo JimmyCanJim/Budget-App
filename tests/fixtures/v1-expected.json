@@ -1,0 +1,646 @@
+{
+  "note": "Computed by logic.js at af5e854 (v1) on the v1-state.json fixture. Do not edit by hand.",
+  "fixtureToday": "2026-12-15",
+  "transactionCount": 24,
+  "summaries": {
+    "2026-09": {
+      "income": 0,
+      "expense": 0,
+      "balance": 0,
+      "totalBudget": 1970000,
+      "byCategory": [
+        {
+          "categoryId": "mxx9lz91ixa49l",
+          "spent": 0,
+          "budget": 800000,
+          "remaining": 800000
+        },
+        {
+          "categoryId": "mxx9lz91khwbin",
+          "spent": 0,
+          "budget": 400000,
+          "remaining": 400000
+        },
+        {
+          "categoryId": "mxx9lz9173siox",
+          "spent": 0,
+          "budget": 150000,
+          "remaining": 150000
+        },
+        {
+          "categoryId": "mxx9lz91brxyfc",
+          "spent": 0,
+          "budget": 120000,
+          "remaining": 120000
+        },
+        {
+          "categoryId": "mxx9lz91r3dgb2",
+          "spent": 0,
+          "budget": 0,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91rozknn",
+          "spent": 0,
+          "budget": 40000,
+          "remaining": 40000
+        },
+        {
+          "categoryId": "mxx9lz91xyo2w6",
+          "spent": 0,
+          "budget": 250000,
+          "remaining": 250000
+        },
+        {
+          "categoryId": "mxx9lz91mtfzfo",
+          "spent": 0,
+          "budget": 100000,
+          "remaining": 100000
+        },
+        {
+          "categoryId": "mxx9lz91ivhce8",
+          "spent": 0,
+          "budget": 50000,
+          "remaining": 50000
+        },
+        {
+          "categoryId": "mxx9lz91n0b3m0",
+          "spent": 0,
+          "budget": 0,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91s1n5mi",
+          "spent": 0,
+          "budget": 60000,
+          "remaining": 60000
+        }
+      ]
+    },
+    "2026-10": {
+      "income": 2500000,
+      "expense": 1130450,
+      "balance": 1369550,
+      "totalBudget": 1970000,
+      "byCategory": [
+        {
+          "categoryId": "mxx9lz91ixa49l",
+          "spent": 800000,
+          "budget": 800000,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91khwbin",
+          "spent": 132550,
+          "budget": 400000,
+          "remaining": 267450
+        },
+        {
+          "categoryId": "mxx9lz9173siox",
+          "spent": 68000,
+          "budget": 150000,
+          "remaining": 82000
+        },
+        {
+          "categoryId": "mxx9lz91brxyfc",
+          "spent": 0,
+          "budget": 120000,
+          "remaining": 120000
+        },
+        {
+          "categoryId": "mxx9lz91r3dgb2",
+          "spent": 0,
+          "budget": 0,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91rozknn",
+          "spent": 45000,
+          "budget": 40000,
+          "remaining": -5000
+        },
+        {
+          "categoryId": "mxx9lz91xyo2w6",
+          "spent": 0,
+          "budget": 250000,
+          "remaining": 250000
+        },
+        {
+          "categoryId": "mxx9lz91mtfzfo",
+          "spent": 0,
+          "budget": 100000,
+          "remaining": 100000
+        },
+        {
+          "categoryId": "mxx9lz91ivhce8",
+          "spent": 42900,
+          "budget": 50000,
+          "remaining": 7100
+        },
+        {
+          "categoryId": "mxx9lz91n0b3m0",
+          "spent": 0,
+          "budget": 0,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91s1n5mi",
+          "spent": 42000,
+          "budget": 60000,
+          "remaining": 18000
+        }
+      ]
+    },
+    "2026-11": {
+      "income": 2650000,
+      "expense": 1434900,
+      "balance": 1215100,
+      "totalBudget": 1970000,
+      "byCategory": [
+        {
+          "categoryId": "mxx9lz91ixa49l",
+          "spent": 800000,
+          "budget": 800000,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91khwbin",
+          "spent": 118000,
+          "budget": 400000,
+          "remaining": 282000
+        },
+        {
+          "categoryId": "mxx9lz9173siox",
+          "spent": 72000,
+          "budget": 150000,
+          "remaining": 78000
+        },
+        {
+          "categoryId": "mxx9lz91brxyfc",
+          "spent": 96500,
+          "budget": 120000,
+          "remaining": 23500
+        },
+        {
+          "categoryId": "mxx9lz91r3dgb2",
+          "spent": 0,
+          "budget": 0,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91rozknn",
+          "spent": 45000,
+          "budget": 40000,
+          "remaining": -5000
+        },
+        {
+          "categoryId": "mxx9lz91xyo2w6",
+          "spent": 245000,
+          "budget": 250000,
+          "remaining": 5000
+        },
+        {
+          "categoryId": "mxx9lz91mtfzfo",
+          "spent": 38500,
+          "budget": 100000,
+          "remaining": 61500
+        },
+        {
+          "categoryId": "mxx9lz91ivhce8",
+          "spent": 19900,
+          "budget": 50000,
+          "remaining": 30100
+        },
+        {
+          "categoryId": "mxx9lz91n0b3m0",
+          "spent": 0,
+          "budget": 0,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91s1n5mi",
+          "spent": 0,
+          "budget": 60000,
+          "remaining": 60000
+        }
+      ]
+    },
+    "2026-12": {
+      "income": 0,
+      "expense": 1134900,
+      "balance": -1134900,
+      "totalBudget": 1970000,
+      "byCategory": [
+        {
+          "categoryId": "mxx9lz91ixa49l",
+          "spent": 800000,
+          "budget": 800000,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91khwbin",
+          "spent": 141000,
+          "budget": 400000,
+          "remaining": 259000
+        },
+        {
+          "categoryId": "mxx9lz9173siox",
+          "spent": 64000,
+          "budget": 150000,
+          "remaining": 86000
+        },
+        {
+          "categoryId": "mxx9lz91brxyfc",
+          "spent": 0,
+          "budget": 120000,
+          "remaining": 120000
+        },
+        {
+          "categoryId": "mxx9lz91r3dgb2",
+          "spent": 29900,
+          "budget": 0,
+          "remaining": -29900
+        },
+        {
+          "categoryId": "mxx9lz91rozknn",
+          "spent": 45000,
+          "budget": 40000,
+          "remaining": -5000
+        },
+        {
+          "categoryId": "mxx9lz91xyo2w6",
+          "spent": 0,
+          "budget": 250000,
+          "remaining": 250000
+        },
+        {
+          "categoryId": "mxx9lz91mtfzfo",
+          "spent": 55000,
+          "budget": 100000,
+          "remaining": 45000
+        },
+        {
+          "categoryId": "mxx9lz91ivhce8",
+          "spent": 0,
+          "budget": 50000,
+          "remaining": 50000
+        },
+        {
+          "categoryId": "mxx9lz91n0b3m0",
+          "spent": 0,
+          "budget": 0,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91s1n5mi",
+          "spent": 0,
+          "budget": 60000,
+          "remaining": 60000
+        }
+      ]
+    },
+    "2027-01": {
+      "income": 0,
+      "expense": 0,
+      "balance": 0,
+      "totalBudget": 1970000,
+      "byCategory": [
+        {
+          "categoryId": "mxx9lz91ixa49l",
+          "spent": 0,
+          "budget": 800000,
+          "remaining": 800000
+        },
+        {
+          "categoryId": "mxx9lz91khwbin",
+          "spent": 0,
+          "budget": 400000,
+          "remaining": 400000
+        },
+        {
+          "categoryId": "mxx9lz9173siox",
+          "spent": 0,
+          "budget": 150000,
+          "remaining": 150000
+        },
+        {
+          "categoryId": "mxx9lz91brxyfc",
+          "spent": 0,
+          "budget": 120000,
+          "remaining": 120000
+        },
+        {
+          "categoryId": "mxx9lz91r3dgb2",
+          "spent": 0,
+          "budget": 0,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91rozknn",
+          "spent": 0,
+          "budget": 40000,
+          "remaining": 40000
+        },
+        {
+          "categoryId": "mxx9lz91xyo2w6",
+          "spent": 0,
+          "budget": 250000,
+          "remaining": 250000
+        },
+        {
+          "categoryId": "mxx9lz91mtfzfo",
+          "spent": 0,
+          "budget": 100000,
+          "remaining": 100000
+        },
+        {
+          "categoryId": "mxx9lz91ivhce8",
+          "spent": 0,
+          "budget": 50000,
+          "remaining": 50000
+        },
+        {
+          "categoryId": "mxx9lz91n0b3m0",
+          "spent": 0,
+          "budget": 0,
+          "remaining": 0
+        },
+        {
+          "categoryId": "mxx9lz91s1n5mi",
+          "spent": 0,
+          "budget": 60000,
+          "remaining": 60000
+        }
+      ]
+    }
+  },
+  "history": [
+    {
+      "key": "2026-08",
+      "income": 0,
+      "expense": 0
+    },
+    {
+      "key": "2026-09",
+      "income": 0,
+      "expense": 0
+    },
+    {
+      "key": "2026-10",
+      "income": 2500000,
+      "expense": 1130450
+    },
+    {
+      "key": "2026-11",
+      "income": 2650000,
+      "expense": 1434900
+    },
+    {
+      "key": "2026-12",
+      "income": 0,
+      "expense": 1134900
+    },
+    {
+      "key": "2027-01",
+      "income": 0,
+      "expense": 0
+    }
+  ],
+  "allocations": {
+    "2026-10": {
+      "income": 2500000,
+      "remainder": 325000,
+      "shareTotal": 100,
+      "sharesValid": true,
+      "unallocated": 0,
+      "shortfall": 0,
+      "unassignedSpent": 25000,
+      "rows": [
+        {
+          "accountId": "mxx9lz9130fs2u",
+          "need": 610000,
+          "extra": 0,
+          "coveredNeed": 610000,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 610000,
+          "short": 0,
+          "left": 417550,
+          "spent": 192450
+        },
+        {
+          "accountId": "mxx9lz91u368ht",
+          "need": 1115000,
+          "extra": 0,
+          "coveredNeed": 1115000,
+          "coveredExtra": 0,
+          "fromRemainder": 97500,
+          "allocated": 1212500,
+          "short": 0,
+          "left": 299500,
+          "spent": 913000
+        },
+        {
+          "accountId": "mxx9lz91iljcte",
+          "need": 250000,
+          "extra": 200000,
+          "coveredNeed": 250000,
+          "coveredExtra": 200000,
+          "fromRemainder": 227500,
+          "allocated": 677500,
+          "short": 0,
+          "left": 677500,
+          "spent": 0
+        }
+      ]
+    },
+    "2026-11": {
+      "income": 2650000,
+      "remainder": 475000,
+      "shareTotal": 100,
+      "sharesValid": true,
+      "unallocated": 0,
+      "shortfall": 0,
+      "unassignedSpent": 0,
+      "rows": [
+        {
+          "accountId": "mxx9lz9130fs2u",
+          "need": 610000,
+          "extra": 0,
+          "coveredNeed": 610000,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 610000,
+          "short": 0,
+          "left": 433600,
+          "spent": 176400
+        },
+        {
+          "accountId": "mxx9lz91u368ht",
+          "need": 1115000,
+          "extra": 0,
+          "coveredNeed": 1115000,
+          "coveredExtra": 0,
+          "fromRemainder": 142500,
+          "allocated": 1257500,
+          "short": 0,
+          "left": 244000,
+          "spent": 1013500
+        },
+        {
+          "accountId": "mxx9lz91iljcte",
+          "need": 250000,
+          "extra": 200000,
+          "coveredNeed": 250000,
+          "coveredExtra": 200000,
+          "fromRemainder": 332500,
+          "allocated": 782500,
+          "short": 0,
+          "left": 537500,
+          "spent": 245000
+        }
+      ]
+    },
+    "2026-12": {
+      "income": 0,
+      "remainder": 0,
+      "shareTotal": 100,
+      "sharesValid": true,
+      "unallocated": 0,
+      "shortfall": 2175000,
+      "unassignedSpent": 0,
+      "rows": [
+        {
+          "accountId": "mxx9lz9130fs2u",
+          "need": 610000,
+          "extra": 0,
+          "coveredNeed": 0,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 0,
+          "short": 610000,
+          "left": -196000,
+          "spent": 196000
+        },
+        {
+          "accountId": "mxx9lz91u368ht",
+          "need": 1115000,
+          "extra": 0,
+          "coveredNeed": 0,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 0,
+          "short": 1115000,
+          "left": -938900,
+          "spent": 938900
+        },
+        {
+          "accountId": "mxx9lz91iljcte",
+          "need": 250000,
+          "extra": 200000,
+          "coveredNeed": 0,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 0,
+          "short": 450000,
+          "left": 0,
+          "spent": 0
+        }
+      ]
+    },
+    "2027-01": {
+      "income": 0,
+      "remainder": 0,
+      "shareTotal": 100,
+      "sharesValid": true,
+      "unallocated": 0,
+      "shortfall": 2175000,
+      "unassignedSpent": 0,
+      "rows": [
+        {
+          "accountId": "mxx9lz9130fs2u",
+          "need": 610000,
+          "extra": 0,
+          "coveredNeed": 0,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 0,
+          "short": 610000,
+          "left": 0,
+          "spent": 0
+        },
+        {
+          "accountId": "mxx9lz91u368ht",
+          "need": 1115000,
+          "extra": 0,
+          "coveredNeed": 0,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 0,
+          "short": 1115000,
+          "left": 0,
+          "spent": 0
+        },
+        {
+          "accountId": "mxx9lz91iljcte",
+          "need": 250000,
+          "extra": 200000,
+          "coveredNeed": 0,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 0,
+          "short": 450000,
+          "left": 0,
+          "spent": 0
+        }
+      ]
+    },
+    "2027-02": {
+      "income": 0,
+      "remainder": 0,
+      "shareTotal": 100,
+      "sharesValid": true,
+      "unallocated": 0,
+      "shortfall": 2182000,
+      "unassignedSpent": 0,
+      "rows": [
+        {
+          "accountId": "mxx9lz9130fs2u",
+          "need": 610000,
+          "extra": 0,
+          "coveredNeed": 0,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 0,
+          "short": 610000,
+          "left": 0,
+          "spent": 0
+        },
+        {
+          "accountId": "mxx9lz91u368ht",
+          "need": 1122000,
+          "extra": 0,
+          "coveredNeed": 0,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 0,
+          "short": 1122000,
+          "left": 0,
+          "spent": 0
+        },
+        {
+          "accountId": "mxx9lz91iljcte",
+          "need": 250000,
+          "extra": 200000,
+          "coveredNeed": 0,
+          "coveredExtra": 0,
+          "fromRemainder": 0,
+          "allocated": 0,
+          "short": 450000,
+          "left": 0,
+          "spent": 0
+        }
+      ]
+    }
+  }
+}

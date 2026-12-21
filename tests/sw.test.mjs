@@ -26,9 +26,11 @@ function loadWorker(cacheNames) {
 }
 
 test('activate deletes only older budget caches, never other apps on the origin', async () => {
-  const { handlers, deleted } = loadWorker(['budget-v1', 'budget-v2.1', 'other-app-v3', 'workbox-precache-v2', 'budget-v2.0']);
+  const current = readFileSync(new URL('../sw.js', import.meta.url), 'utf8').match(/const VERSION = '([^']+)';/)[1];
+  const older = ['budget-v1', 'budget-v2.0', 'budget-v2.1'].filter((k) => k !== current);
+  const { handlers, deleted } = loadWorker([...older, current, 'other-app-v3', 'workbox-precache-v2']);
   let work;
   handlers.activate({ waitUntil: (p) => (work = p) });
   await work;
-  assert.deepEqual(deleted.sort(), ['budget-v1', 'budget-v2.0']);
+  assert.deepEqual(deleted.sort(), older);
 });

@@ -1,6 +1,6 @@
 // Plan (#plan): budget settings, accounts, categories, recurring items, reminders, backup.
 import * as L from '../../logic.js';
-import { $, esc, money, shortDate, longDate, relDays, ordinal, toast, download, accountName, categoryName, showsAccount, periodName } from '../dom.js';
+import { $, esc, money, emojiDot, plural, shortDate, longDate, relDays, ordinal, toast, download, accountName, categoryName, showsAccount, periodName } from '../dom.js';
 import { root, budget, save, refreshAuto, replaceRoot, showCurrentPeriod, rerender, dismissLoadProblem } from '../store.js';
 
 function budgetSection(b) {
@@ -11,8 +11,10 @@ function budgetSection(b) {
     <div class="card">
       <ul class="list">
         <li><button class="set-row" data-budget="edit"><span>Name</span><span class="amt">${esc(b.name)}</span></button></li>
+        <li><button class="set-row" data-budget="edit"><span>Colour</span><span class="amt budget-item"><span class="chip-dot" data-accent="${esc(b.settings.accent)}" aria-hidden="true"></span>${esc(L.ACCENTS[b.settings.accent].name)}</span></button></li>
         <li><button class="set-row" data-budget="edit"><span>Period</span><span class="amt">${esc(period)} &middot; ${esc(periodName(b, L.periodOf(L.todayISO(), d)))}</span></button></li>
         <li><button class="set-row" data-budget="edit"><span>Income split</span><span class="amt">${b.settings.split ? 'On' : 'Off'}</span></button></li>
+        <li><button class="set-row" data-budget="edit"><span>Saving rule</span><span class="amt">${esc(L.ruleName(b.settings.rule))}</span></button></li>
       </ul>
       <div class="btn-row">
         <button class="btn" data-budget="edit">Edit budget</button>
@@ -59,8 +61,8 @@ export function renderPlan(view) {
   const catRows = (kind) =>
     L.categoriesOfKind(b, kind)
       .map(
-        (c) => `<li><button class="set-row" data-cat="${esc(c.id)}"><span>${esc(c.name)}</span><span class="amt">${
-          kind === 'expense' ? `${c.budget ? money(c.budget) : 'No budget'}${withAccount ? ` &middot; ${esc(accountName(b, c.accountId))}` : ''}` : ''
+        (c) => `<li><button class="set-row" data-cat="${esc(c.id)}"><span class="budget-item">${emojiDot(c)}${esc(c.name)}</span><span class="amt">${
+          kind === 'expense' ? `${c.budget ? money(c.budget) : 'No limit'}${withAccount ? ` &middot; ${esc(accountName(b, c.accountId))}` : ''}` : ''
         }</span></button></li>`,
       )
       .join('');
@@ -126,7 +128,7 @@ export function deleteActiveBudget() {
     toast('You need at least one budget.');
     return;
   }
-  if (!confirm(`Delete '${b.name}' and its ${b.transactions.length} transactions? Export a backup first if you might want it.`)) return;
+  if (!confirm(`Delete '${b.name}' and its ${plural(b.transactions.length, 'transaction')}? Export a backup first if you might want it.`)) return;
   L.deleteBudget(root, b.id);
   showCurrentPeriod();
   save();
@@ -159,19 +161,27 @@ export function backupAction(kind) {
 }
 
 // v2 backup: replaces everything. v1 backup: added as a new budget, nothing is wiped.
+// With no budgets yet (the setup wizard's "Restore a backup") nothing can be lost, so no confirm.
 export async function importFile(file) {
   try {
     const res = L.restoreBackup(root, JSON.parse(await file.text()));
-    if (res.kind === 'v1') {
-      if (!confirm(`Add this backup as a new budget '${res.budget.name}'? Your other budgets stay.`)) return;
-    } else {
+    const hasBudgets = root.budgets.length > 0;
+    if (hasBudgets && res.kind === 'v1' && !confirm(`Add this backup as a new budget '${res.budget.name}'? Your other budgets stay.`)) return;
+    if (hasBudgets && res.kind === 'v2') {
       const n = res.root.budgets.length;
       const txCount = res.root.budgets.reduce((s, x) => s + x.transactions.length, 0);
-      if (!confirm(`Restore this backup? It replaces everything on this phone (${n} budget${n === 1 ? '' : 's'}, ${txCount} transactions).`)) return;
+      if (!confirm(`Restore this backup? It replaces everything on this phone (${plural(n, 'budget')}, ${plural(txCount, 'transaction')}).`)) return;
     }
+    const before = root;
     replaceRoot(res.root);
     refreshAuto();
-    save();
+    if (!save()) {
+      // Not saved (save() has said why): keep what was there, so the app never runs on data
+      // that exists only in memory.
+      replaceRoot(before);
+      rerender();
+      return;
+    }
     toast(res.kind === 'v1' ? `Added '${res.budget.name}'.` : 'Backup restored.');
     rerender();
   } catch (err) {

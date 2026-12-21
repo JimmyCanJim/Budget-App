@@ -1,10 +1,13 @@
 // Boot, routing, render dispatch and global listeners.
 import * as L from './logic.js';
-import { $, periodName, toast, download } from './ui/dom.js';
-import { budget, viewPeriod, setViewPeriod, save, refreshAuto, setRenderer, loadProblem, unreadableData, dismissLoadProblem, eraseUnreadable } from './ui/store.js';
+import { $, periodName } from './ui/dom.js';
+import { budget, viewPeriod, setViewPeriod, save, refreshAuto, setRenderer } from './ui/store.js';
+import { installTheme, applyAccent } from './ui/theme.js';
 import { dialogOpen } from './ui/dialog.js';
+import { loadNotice, loadAction } from './ui/notice.js';
 import { openTransaction, openAccount, openCategory, openRecurring, openReminder, reminderCalendar, openBudgetSettings } from './ui/forms.js';
 import { openSwitcher } from './ui/switcher.js';
+import { syncWizard } from './ui/wizard.js';
 import { renderHome } from './ui/views/home.js';
 import { renderActivity } from './ui/views/activity.js';
 import { renderInsights } from './ui/views/insights.js';
@@ -21,6 +24,20 @@ let tab = 'overview';
 function render() {
   hideTip();
   const b = budget();
+  applyAccent(b?.settings.accent);
+  syncWizard();
+  document.querySelectorAll('.tabbar a').forEach((a) => {
+    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  if (!b) {
+    // No budgets yet: the setup wizard covers the app.
+    $('#budget-name').textContent = 'Budget';
+    $('#period-label').textContent = '';
+    $('#add-tx').hidden = true;
+    view.innerHTML = '';
+    return;
+  }
   const periodTab = tab !== 'plan';
   $('#budget-name').textContent = b.name;
   $('#switcher-btn').setAttribute('aria-label', `Budget: ${b.name}. Switch budget`);
@@ -28,36 +45,8 @@ function render() {
   $('#prev-period').style.visibility = periodTab ? 'visible' : 'hidden';
   $('#next-period').style.visibility = periodTab ? 'visible' : 'hidden';
   $('#add-tx').hidden = !(tab === 'overview' || tab === 'transactions');
-  document.querySelectorAll('.tabbar a').forEach((a) => {
-    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
   VIEWS[tab](view);
-  if (loadProblem) view.insertAdjacentHTML('afterbegin', loadNotice());
-}
-
-// ---------- Unreadable saved data (shown on every tab until handled) ----------
-
-function loadNotice() {
-  const copied = loadProblem.kind === 'set-aside';
-  const msg = copied
-    ? "Saved data couldn't be read, so the app started fresh. A copy was kept on this phone."
-    : "Saved data couldn't be read, and the phone is too full to keep a copy. Nothing is saved until you export it or erase it.";
-  const buttons = copied
-    ? '<button class="btn" data-load="export">Export the copy</button><button class="btn" data-load="dismiss">OK</button>'
-    : '<button class="btn primary" data-load="export">Export it</button><button class="btn danger" data-load="erase">Erase it</button>';
-  return `<div class="card notice" role="alert"><p class="note bad">&#9888; ${msg}</p><div class="btn-row">${buttons}</div></div>`;
-}
-
-function loadAction(kind) {
-  if (kind === 'export') return download(`budget-unreadable-${L.todayISO()}.json`, 'application/json', unreadableData() ?? '');
-  if (kind === 'dismiss') dismissLoadProblem();
-  if (kind === 'erase') {
-    if (!confirm('Erase the unreadable data? Export it first if you might want it.')) return;
-    eraseUnreadable();
-    toast('Unreadable data erased.');
-  }
-  render();
+  view.insertAdjacentHTML('afterbegin', loadNotice());
 }
 
 function route() {
@@ -129,7 +118,10 @@ view.addEventListener('click', (e) => {
   if (d.budget === 'edit') return openBudgetSettings();
   if (d.budget === 'delete') return deleteActiveBudget();
   if (d.backup) return backupAction(d.backup);
-  if (d.load) return loadAction(d.load);
+  if (d.load) {
+    if (loadAction(d.load) && d.load !== 'export') render();
+    return;
+  }
 });
 
 view.addEventListener('pointerover', (e) => {
@@ -178,6 +170,7 @@ window.addEventListener('hashchange', route);
 
 // ---------- Boot ----------
 
+installTheme();
 setRenderer(render);
 refreshAuto();
 route();

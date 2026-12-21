@@ -126,9 +126,9 @@ test('validateV1 round-trips a saved v1 state and rejects bad files', () => {
 
 test('loadRoot keeps corrupt data aside and starts fresh', () => {
   const store = new Map([[L.STORAGE_KEY, '{not json']]);
-  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
   const { root } = L.loadRoot(storage);
-  assert.equal(L.activeBudget(root).transactions.length, 0);
+  assert.deepEqual(root.budgets, [], 'fresh = no budgets; the setup wizard runs');
   assert.ok([...store.keys()].some((k) => k.startsWith(`${L.STORAGE_KEY}-corrupt-`)));
 });
 

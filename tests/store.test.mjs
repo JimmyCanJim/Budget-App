@@ -28,6 +28,14 @@ function memoryStorage(entries = []) {
 const byName = (b, name) => b.categories.find((c) => c.name === name);
 const ids = (list) => list.map((x) => x.id);
 
+// A root holding the given budgets, the first one open.
+function rootOf(...budgets) {
+  const root = L.freshRoot();
+  for (const b of budgets) L.addBudget(root, b);
+  root.activeBudgetId = budgets[0].id;
+  return root;
+}
+
 test('migrateV1 turns the v1 state into one Household budget and keeps every record', () => {
   const input = clone(V1);
   const root = L.migrateV1(L.validateV1(input), { today: TODAY });
@@ -182,21 +190,35 @@ test('loadRoot reads only the v2 key once it exists', () => {
 
 const corruptKeys = (storage) => [...storage.map.keys()].filter((k) => k.startsWith(`${L.STORAGE_KEY}-corrupt-`));
 
-test('loadRoot keeps corrupt v2 data aside once, saves a fresh root and reports it', () => {
+test('loadRoot keeps corrupt v2 data aside once, starts empty and reports it', () => {
   const storage = memoryStorage([[L.STORAGE_KEY, '{not json']]);
   const first = L.loadRoot(storage, { today: TODAY });
-  assert.equal(first.root.budgets.length, 1);
-  assert.equal(first.root.budgets[0].transactions.length, 0);
+  assert.deepEqual(first.root, L.freshRoot(), 'starts with no budgets (the wizard runs)');
   const aside = corruptKeys(storage);
   assert.equal(aside.length, 1);
   assert.equal(storage.getItem(aside[0]), '{not json');
   assert.deepEqual(first.problem, { kind: 'set-aside', key: aside[0] });
-  assert.deepEqual(JSON.parse(storage.getItem(L.STORAGE_KEY)), first.root, 'fresh root saved over the unreadable value');
+  assert.equal(storage.getItem(L.STORAGE_KEY), null, 'the unreadable value is removed once copied');
 
   const second = L.loadRoot(storage, { today: TODAY });
   assert.equal(second.problem, null, 'reported only once');
   assert.deepEqual(second.root, first.root);
   assert.equal(corruptKeys(storage).length, 1, 'copied exactly once across two loads');
+});
+
+test('loadRoot does not migrate the frozen v1 key again once v2 data was set aside', () => {
+  const storage = memoryStorage([
+    [L.LEGACY_V1_KEY, V1_RAW],
+    [L.STORAGE_KEY, '{not json'],
+  ]);
+  const first = L.loadRoot(storage, { today: TODAY });
+  assert.equal(first.problem.kind, 'set-aside');
+  assert.deepEqual(first.root.budgets, []);
+  const second = L.loadRoot(storage, { today: TODAY });
+  assert.equal(second.problem, null);
+  assert.deepEqual(second.root.budgets, [], 'still fresh, like the first launch said');
+  assert.equal(storage.getItem(L.LEGACY_V1_KEY), V1_RAW, 'v1 untouched');
+  assert.equal(storage.getItem(L.STORAGE_KEY), null, 'nothing written');
 });
 
 test('loadRoot never overwrites unreadable v2 data it could not copy', () => {
@@ -207,13 +229,61 @@ test('loadRoot never overwrites unreadable v2 data it could not copy', () => {
   for (let i = 0; i < 2; i++) {
     const { root, problem } = L.loadRoot(storage, { today: TODAY });
     assert.deepEqual(problem, { kind: 'unsaved', key: L.STORAGE_KEY });
-    assert.deepEqual(root.budgets.map((b) => b.name), ['Household']);
+    assert.deepEqual(root.budgets, []);
     assert.equal(storage.getItem(L.STORAGE_KEY), '{"version":2,"budgets":"half-written', 'v2 value untouched');
     assert.equal(corruptKeys(storage).length, 0);
   }
 });
 
-test('loadRoot removes the unreadable v2 value when the copy fits but the fresh root does not', () => {
+test('eraseUnreadable on a full phone: the frozen v1 copy does not come back on the next launch', () => {
+  const storage = memoryStorage([
+    [L.LEGACY_V1_KEY, V1_RAW],
+    [L.STORAGE_KEY, '{"version":2,"budgets":"half-written'],
+  ]);
+  const setItem = storage.setItem;
+  storage.setItem = () => {
+    throw new Error('QuotaExceededError');
+  };
+  const first = L.loadRoot(storage, { today: TODAY });
+  assert.deepEqual(first.problem, { kind: 'unsaved', key: L.STORAGE_KEY });
+  storage.setItem = setItem; // erasing frees the space
+
+  assert.equal(L.eraseUnreadable(storage, first.root, first.problem), false, 'no budgets yet, so nothing is saved');
+  assert.equal(storage.getItem(L.STORAGE_KEY), null, 'unreadable value erased');
+  const next = L.loadRoot(storage, { today: TODAY });
+  assert.equal(next.problem, null);
+  assert.deepEqual(next.root.budgets, [], 'starts fresh (the wizard runs), no migrated v1 budget');
+  assert.equal(storage.getItem(L.STORAGE_KEY), null, 'nothing written');
+});
+
+test('eraseUnreadable saves a root that has budgets and then keeps the frozen v1 copy', () => {
+  const storage = memoryStorage([
+    [L.LEGACY_V1_KEY, V1_RAW],
+    [L.STORAGE_KEY, '{broken'],
+  ]);
+  const root = rootOf(L.createBudget({ name: 'Home', today: TODAY }));
+  assert.equal(L.eraseUnreadable(storage, root, { kind: 'unsaved', key: L.STORAGE_KEY }), true);
+  assert.deepEqual(JSON.parse(storage.getItem(L.STORAGE_KEY)), root);
+  assert.equal(storage.getItem(L.LEGACY_V1_KEY), V1_RAW);
+});
+
+test('a one-pot budget made from shares the user typed and then hid saves and loads back', () => {
+  const typed = [
+    { name: 'Main', share: Number('abc'), expense: true },
+    { name: 'Card', share: 150 },
+  ];
+  const accounts = L.resetInvalidShares(typed);
+  assert.equal(L.checkAccounts(accounts, false), null);
+  const storage = memoryStorage();
+  const root = rootOf(L.createBudget({ template: 'trip', split: false, accounts, today: TODAY }));
+  assert.equal(L.saveRoot(storage, root), true);
+  const back = L.loadRoot(storage, { today: TODAY });
+  assert.equal(back.problem, null, 'not set aside as unreadable');
+  assert.deepEqual(back.root, root);
+  assert.deepEqual(back.root.budgets[0].accounts.map((a) => [a.name, a.share]), [['Main', 0], ['Card', 0]]);
+});
+
+test('loadRoot removes the unreadable v2 value once copied, even when the v2 key cannot be written', () => {
   const storage = memoryStorage([[L.STORAGE_KEY, '{not json']]);
   const setItem = storage.setItem;
   storage.setItem = (k, v) => {
@@ -226,21 +296,20 @@ test('loadRoot removes the unreadable v2 value when the copy fits but the fresh 
   assert.equal(storage.getItem(problem.key), '{not json');
 });
 
-test('loadRoot on a fresh install starts with one Household budget and writes nothing', () => {
+test('loadRoot on a fresh install starts with no budgets and writes nothing (the wizard runs)', () => {
   const storage = memoryStorage();
   const { root, problem } = L.loadRoot(storage, { today: TODAY });
   assert.equal(problem, null);
-  assert.equal(root.version, 2);
-  assert.deepEqual(root.budgets.map((b) => b.name), ['Household']);
-  assert.equal(root.activeBudgetId, root.budgets[0].id);
-  assert.equal(root.lastBackup, null);
+  assert.deepEqual(root, { version: 2, activeBudgetId: null, budgets: [], lastBackup: null });
+  assert.deepEqual(L.freshRoot(), root);
+  assert.equal(L.activeBudget(root), null);
   assert.equal(storage.length, 0);
 });
 
 test('loadRoot ignores an unreadable v1 key without touching it', () => {
   const storage = memoryStorage([[L.LEGACY_V1_KEY, '{broken']]);
   const { root } = L.loadRoot(storage, { today: TODAY });
-  assert.deepEqual(root.budgets.map((b) => b.name), ['Household']);
+  assert.deepEqual(root.budgets, []);
   assert.equal(storage.getItem(L.LEGACY_V1_KEY), '{broken');
   assert.equal(storage.getItem(L.STORAGE_KEY), null);
 });
@@ -257,9 +326,15 @@ test('loadRoot still returns the migrated data when the v2 write fails', () => {
 
 test('saveRoot writes the root under the v2 key', () => {
   const storage = memoryStorage();
-  const root = L.freshRoot({ today: TODAY });
-  L.saveRoot(storage, root);
+  const root = rootOf(L.createBudget({ name: 'Home', today: TODAY }));
+  assert.equal(L.saveRoot(storage, root), true);
   assert.deepEqual(JSON.parse(storage.getItem('budget-app')), root);
+});
+
+test('saveRoot never writes a root without budgets (a saved root always has one)', () => {
+  const storage = memoryStorage();
+  assert.equal(L.saveRoot(storage, L.freshRoot()), false);
+  assert.equal(storage.length, 0);
 });
 
 test('restoring a v1 backup adds a "Household (restored)" budget and keeps the others', () => {
@@ -327,7 +402,9 @@ test('createBudget accepts a start day and split setting', () => {
 
 test('addBudget makes the new budget active; deleteBudget refuses the last and re-points the active one', () => {
   const root = L.freshRoot({ today: TODAY });
-  const home = root.budgets[0];
+  const home = L.createBudget({ name: 'Home', today: TODAY });
+  L.addBudget(root, home);
+  assert.equal(root.activeBudgetId, home.id, 'the first budget becomes active');
   assert.equal(L.deleteBudget(root, home.id).ok, false);
   assert.equal(root.budgets.length, 1);
 

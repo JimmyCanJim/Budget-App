@@ -3,6 +3,7 @@ import * as L from '../logic.js';
 import { esc, money, amountOrZero, longDate, field, seg, options, toast, download, showsAccount } from './dom.js';
 import { budget, viewPeriod, setViewPeriod, showCurrentPeriod, refreshAuto } from './store.js';
 import { openDialog } from './dialog.js';
+import { accentPicker, colorPicker, emojiPicker, wireEmojiPicker, startDayPreview, rulePicker, readRule, wireRulePicker } from './pickers.js';
 
 // ---------- Transaction ----------
 
@@ -117,27 +118,45 @@ export function openAccount(acc) {
 
 // ---------- Category ----------
 
+const TAG_HELP = 'Needs are bills and essentials, wants are nice-to-haves, saving is money you put away. Your saving rule compares them with your income.';
+
 export function openCategory(cat, kindForNew = 'expense') {
   const b = budget();
   const isEdit = Boolean(cat);
-  const c = cat || { name: '', kind: kindForNew, budget: 0, accountId: b.accounts[0]?.id };
+  const index = b.categories.length;
+  const c = cat || { name: '', kind: kindForNew, budget: 0, accountId: b.accounts[0]?.id, ...L.categoryLook('', kindForNew, index) };
   const withAccount = showsAccount(b);
+  let lookTouched = isEdit; // a new category's icon follows its name until the user picks one
   openDialog({
     title: isEdit ? 'Edit category' : 'Add category',
     body: `
       ${isEdit ? '' : seg('kind', c.kind, [['expense', 'Expense'], ['income', 'Income']])}
       ${field('Name', `<input name="name" maxlength="40" value="${esc(c.name)}">`, 'name')}
+      ${emojiPicker(c.emoji, c.color)}
+      <div class="field"><span>Colour</span>${colorPicker('color', c.color)}</div>
       <div data-only="expense">
-        ${field('Monthly budget (R, optional)', `<input name="budget" inputmode="decimal" placeholder="0" value="${c.budget ? L.centsToInput(c.budget) : ''}">`, 'budget')}
+        <div class="field"><span>Kind of spending</span>${seg('tag', c.tag ?? 'need', [['need', 'Need'], ['want', 'Want'], ['saving', 'Saving']])}</div>
+        <p class="small muted">${TAG_HELP}</p>
+        ${field('Monthly limit (R, optional)', `<input name="budget" inputmode="decimal" placeholder="0" value="${c.budget ? L.centsToInput(c.budget) : ''}">`, 'budget')}
         <div${withAccount ? '' : ' hidden'}>${field('Paid from account', `<select name="accountId">${options(b.accounts, c.accountId)}</select>`)}</div>
         ${b.settings.split ? `<p class="small muted">The budget (or this category's recurring bills, if higher) is reserved from this account's share of your income.</p>` : ''}
       </div>`,
     onReady(form) {
+      const picker = wireEmojiPicker(form, () => (lookTouched = true));
+      const kind = () => (isEdit ? c.kind : form.kind.value);
+      const suggest = () => {
+        if (lookTouched) return;
+        const look = L.categoryLook(form.name.value, kind(), index);
+        picker.set(look.emoji, look.color);
+        form.querySelector(`input[name="tag"][value="${look.tag ?? 'need'}"]`).checked = true;
+      };
       const sync = () => {
-        const kind = isEdit ? c.kind : form.kind.value;
-        form.querySelector('[data-only="expense"]').hidden = kind !== 'expense';
+        form.querySelector('[data-only="expense"]').hidden = kind() !== 'expense';
+        suggest();
       };
       form.querySelectorAll('input[name="kind"]').forEach((r) => (r.onchange = sync));
+      form.querySelectorAll('input[name="color"]').forEach((r) => r.addEventListener('change', () => (lookTouched = true)));
+      form.name.addEventListener('input', suggest);
       sync();
     },
     onSave(form) {
@@ -147,11 +166,13 @@ export function openCategory(cat, kindForNew = 'expense') {
       const amount = kind === 'expense' ? amountOrZero(form.budget.value) : 0;
       if (amount == null) return { field: 'budget', msg: 'Enter an amount, or leave it empty.' };
       const accountId = kind === 'expense' ? form.accountId.value : null;
-      if (isEdit) Object.assign(cat, { name, budget: amount, accountId });
-      else {
-        const look = L.categoryLook(name, kind, b.categories.length);
-        b.categories.push({ id: L.uid(), name, kind, budget: amount, accountId, ...look, rollover: false, rolloverFrom: null });
-      }
+      const look = {
+        emoji: L.cleanEmoji(form.emoji.value) || c.emoji,
+        color: form.color.value,
+        tag: kind === 'expense' ? form.tag.value : null,
+      };
+      if (isEdit) Object.assign(cat, { name, budget: amount, accountId, ...look });
+      else b.categories.push({ id: L.uid(), name, kind, budget: amount, accountId, ...look, rollover: false, rolloverFrom: null });
     },
     onDelete: isEdit
       ? () => {
@@ -302,38 +323,39 @@ export function reminderCalendar(m) {
 
 // ---------- Budget settings ----------
 
-function startDayPreview(d) {
-  if (!Number.isInteger(d) || d < 1 || d > 31) return 'Use a day from 1 to 31.';
-  const label = L.periodLabel(L.periodOf(L.todayISO(), d), d);
-  if (d === 1) return `Periods are calendar months. This period: ${label}.`;
-  return `This period: ${label}.${d > 28 ? ' In shorter months the period starts on the last day.' : ''}`;
-}
-
 export function openBudgetSettings() {
   const b = budget();
   openDialog({
     title: 'Budget settings',
     body: `
       ${field('Name', `<input name="name" maxlength="40" value="${esc(b.name)}">`, 'name')}
+      <div class="field"><span>Colour</span>${accentPicker('accent', b.settings.accent)}</div>
       ${field('Period starts on day (1-31)', `<input name="startDay" inputmode="numeric" value="${b.settings.startDay}">`, 'startDay')}
       <p class="small muted" data-preview></p>
       <div class="field"><span>Income split across accounts</span>${seg('split', b.settings.split ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div>
-      <p class="small muted">With the split on, each period's income is shared out across your accounts (Plan &rarr; Accounts).</p>`,
+      <p class="small muted">With the split on, each period's income is shared out across your accounts (Plan &rarr; Accounts).</p>
+      <div class="field"><span>Saving rule</span>${rulePicker(b.settings.rule)}</div>`,
     onReady(form) {
       const preview = form.querySelector('[data-preview]');
       const update = () => (preview.textContent = startDayPreview(Number(form.startDay.value)));
       form.startDay.oninput = update;
       update();
+      wireRulePicker(form);
     },
     onSave(form) {
       const name = form.name.value.trim();
       if (!name) return { field: 'name', msg: 'Give the budget a name.' };
       const startDay = Number(form.startDay.value);
       if (!Number.isInteger(startDay) || startDay < 1 || startDay > 31) return { field: 'startDay', msg: 'Use a day from 1 to 31.' };
+      const rule = readRule(form);
+      const ruleError = L.checkRule(rule);
+      if (ruleError) return { field: 'rule', msg: ruleError };
       const dayChanged = startDay !== b.settings.startDay;
       b.name = name;
+      b.settings.accent = form.accent.value;
       b.settings.startDay = startDay;
       b.settings.split = form.split.value === 'on';
+      b.settings.rule = rule;
       if (dayChanged) showCurrentPeriod();
     },
   });

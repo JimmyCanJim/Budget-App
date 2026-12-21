@@ -1,6 +1,6 @@
 // Activity (#transactions): the period's transactions grouped by day.
 import * as L from '../../logic.js';
-import { esc, money, shortDate, accountName, categoryName, showsAccount, periodName } from '../dom.js';
+import { esc, money, emojiDot, shortDate, accountName, categoryName, showsAccount, periodName } from '../dom.js';
 import { budget, viewPeriod } from '../store.js';
 
 export function renderActivity(view) {
@@ -21,6 +21,7 @@ export function renderActivity(view) {
     }
     const sign = t.type === 'income' ? '+' : '&minus;';
     html += `<li><button class="tx" data-tx="${esc(t.id)}">
+      ${emojiDot(L.categoryById(b, t.categoryId))}
       <span class="tx-main">
         <span class="tx-cat">${esc(categoryName(b, t.categoryId))}${t.type === 'expense' && withAccount ? `<span class="badge">${esc(accountName(b, t.accountId))}</span>` : ''}${t.recurringId ? '<span class="badge">Recurring</span>' : ''}</span>
         ${t.note ? `<span class="tx-note">${esc(t.note)}</span>` : ''}

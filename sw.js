@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION whenever any cached file changes.
-const VERSION = 'budget-v2.1';
+const VERSION = 'budget-v2.2';
 const ASSETS = [
   './',
   './index.html',
@@ -22,6 +22,10 @@ const ASSETS = [
   './ui/dialog.js',
   './ui/forms.js',
   './ui/switcher.js',
+  './ui/theme.js',
+  './ui/pickers.js',
+  './ui/notice.js',
+  './ui/wizard.js',
   './ui/views/home.js',
   './ui/views/activity.js',
   './ui/views/insights.js',

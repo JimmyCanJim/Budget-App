@@ -1,6 +1,6 @@
-// Home (#overview): reminders, totals for the period, income split, category budgets.
+// Home (#overview): reminders, the period hero, income split, category budgets.
 import * as L from '../../logic.js';
-import { esc, money, relDays, shortDate, periodName } from '../dom.js';
+import { esc, money, moneyParts, emojiDot, relDays, shortDate, periodName } from '../dom.js';
 import { budget, viewPeriod } from '../store.js';
 
 function reminderBanners(b) {
@@ -60,38 +60,55 @@ function splitCard(b, key) {
   return `<h2>Income split</h2><div class="card" data-card="split">${warnings.join('')}<ul class="list">${rows}</ul></div>`;
 }
 
+// The gradient summary card in the budget's accent: what is left of this period's income.
+// Before W3 (goals) "left" is income minus spending.
+function hero(b, sum) {
+  const left = sum.income - sum.expense;
+  const [rands, cents] = moneyParts(left);
+  const today = L.todayISO();
+  const range = L.periodRange(viewPeriod, b.settings.startDay);
+  const current = today >= range.start && today <= range.end;
+  const days = current ? L.daysLeft(today, range) : 0;
+  const when = current ? (days === 1 ? 'Last day of this period' : `${days} days left`) : '';
+  return `<section class="hero" aria-label="This period">
+      <div class="hero-top"><span class="hero-label">Left this period</span>${when ? `<span class="hero-when">${when}</span>` : ''}</div>
+      <p class="hero-amount${left < 0 ? ' neg' : ''}">${rands}<span class="hero-cents">${cents}</span></p>
+      <div class="hero-tiles">
+        <div class="hero-tile"><span class="hero-tile-label">Income</span><span class="hero-tile-value">${money(sum.income)}</span></div>
+        <div class="hero-tile"><span class="hero-tile-label">Spent</span><span class="hero-tile-value">${money(sum.expense)}</span></div>
+      </div>
+    </section>`;
+}
+
+function categoryRow(r) {
+  const status = L.budgetStatus(r);
+  const pct = r.budget ? Math.min(100, (r.spent / r.budget) * 100) : 0;
+  let sub;
+  if (status === 'none') sub = `<div class="row-sub">No limit set</div>`;
+  else if (status === 'over') sub = `<div class="row-sub over">&#9888; Over by ${money(-r.remaining)}</div>`;
+  else sub = `<div class="row-sub">${money(r.remaining)} left${status === 'near' ? ', nearly used up' : ''}</div>`;
+  return `<li class="budget-row cat-row">
+      ${emojiDot(r.category)}
+      <div class="cat-main">
+        <div class="row-top"><span class="cat-name">${esc(r.category.name)}</span><span class="amt">${money(r.spent)}${r.budget ? ` <span class="muted">/ ${money(r.budget)}</span>` : ''}</span></div>
+        ${r.budget ? `<div class="track"><div class="fill ${status}" style="width:${pct}%"></div></div>` : ''}
+        ${sub}
+      </div>
+    </li>`;
+}
+
 export function renderHome(view) {
   const b = budget();
   const sum = L.periodSummary(b, viewPeriod);
-  const left = sum.income - sum.expense;
-  const budgetRows = sum.byCategory.filter((r) => r.budget > 0 || r.spent > 0);
-
-  const budgets = budgetRows.length
-    ? `<ul class="list">${budgetRows
-        .map((r) => {
-          const status = L.budgetStatus(r);
-          const pct = r.budget ? Math.min(100, (r.spent / r.budget) * 100) : 0;
-          let sub;
-          if (status === 'none') sub = `<div class="row-sub">No budget set</div>`;
-          else if (status === 'over') sub = `<div class="row-sub over">&#9888; Over by ${money(-r.remaining)}</div>`;
-          else sub = `<div class="row-sub">${money(r.remaining)} left${status === 'near' ? ' &middot; nearly used up' : ''}</div>`;
-          return `<li class="budget-row">
-            <div class="row-top"><span>${esc(r.category.name)}</span><span class="amt">${money(r.spent)}${r.budget ? ` <span class="muted">/ ${money(r.budget)}</span>` : ''}</span></div>
-            ${r.budget ? `<div class="track"><div class="fill ${status}" style="width:${pct}%"></div></div>` : ''}
-            ${sub}
-          </li>`;
-        })
-        .join('')}</ul>`
-    : `<p class="empty">No budgets yet. Set monthly limits in Plan &rarr; Categories.</p>`;
+  const limitRows = sum.byCategory.filter((r) => r.budget > 0 || r.spent > 0);
+  const limits = limitRows.length
+    ? `<ul class="list">${limitRows.map(categoryRow).join('')}</ul>`
+    : `<p class="empty">No limits set yet. Set them in Plan &rarr; Expense categories.</p>`;
 
   view.innerHTML = `
     ${reminderBanners(b)}
-    <div class="tiles">
-      <div class="card tile wide"><span class="label">Left this period</span><span class="value ${left < 0 ? 'neg' : ''}">${money(left)}</span></div>
-      <div class="card tile"><span class="label">Income</span><span class="value">${money(sum.income)}</span></div>
-      <div class="card tile"><span class="label">Spent</span><span class="value">${money(sum.expense)}</span></div>
-    </div>
+    ${hero(b, sum)}
     ${splitCard(b, viewPeriod)}
-    <h2>Budgets</h2>
-    <div class="card">${budgets}</div>`;
+    <h2>Category limits</h2>
+    <div class="card">${limits}</div>`;
 }

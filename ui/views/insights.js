@@ -1,6 +1,6 @@
 // Insights (#charts): spending by category and income vs expenses over six periods.
 import * as L from '../../logic.js';
-import { $, esc, money, dayMonth, periodName } from '../dom.js';
+import { $, esc, money, emojiDot, dayMonth, periodName } from '../dom.js';
 import { budget, viewPeriod } from '../store.js';
 
 function niceScale(maxCents) {
@@ -80,7 +80,7 @@ export function renderInsights(view) {
         .map((r) => {
           const share = Math.round((r.spent / sum.expense) * 100);
           return `<div class="hbar" data-tip="${esc(`${r.category.name} · ${money(r.spent)} · ${share}% of spending`)}">
-            <span class="hbar-label">${esc(r.category.name)}</span>
+            <span class="hbar-label">${emojiDot(r.category, 'sm')}${esc(r.category.name)}</span>
             <span class="hbar-track"><span class="hbar-fill" style="width:calc((100% - 7.5rem) * ${r.spent / maxSpend})"></span><span class="hbar-val">${money(r.spent)}</span></span>
           </div>`;
         })

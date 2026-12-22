@@ -26,13 +26,20 @@ function budgetSection(b) {
 function accountsSection(b) {
   const split = b.settings.split;
   const shareTotal = b.accounts.reduce((s, a) => s + a.share, 0);
+  const today = L.todayISO();
+  const anyCredit = b.accounts.some(L.isCredit);
+  const creditLine = (a) => {
+    if (!L.isCredit(a)) return '';
+    const owed = L.creditBalance(b, a, today);
+    return `<br><span class="small muted">Credit &middot; ${owed < 0 ? `${money(-owed)} in credit` : `${money(owed)} owed`}</span>`;
+  };
   const rows = b.accounts
     .map((a, i) => {
       const bits = [];
       if (a.extra) bits.push(`+${money(a.extra)}`);
       bits.push(`${a.share}% of rest`);
       return `<li class="acc-row">
-        <button class="set-row" data-acc="${esc(a.id)}"><span>${split ? `${i + 1}. ` : ''}${esc(a.name)}</span><span class="amt">${split ? bits.join(' &middot; ') : ''}</span></button>
+        <button class="set-row" data-acc="${esc(a.id)}"><span>${split ? `${i + 1}. ` : ''}${esc(a.name)}${creditLine(a)}</span><span class="amt">${split ? bits.join(' &middot; ') : ''}</span></button>
         ${
           split
             ? `<span class="move">
@@ -50,6 +57,7 @@ function accountsSection(b) {
       ${split ? `<p class="small muted" style="margin-top:0">Income is split in this order: each account's planned expenses (top to bottom), then each extra fixed amount, then the rest by %.</p>` : ''}
       <ul class="list">${rows}</ul>
       ${split ? `<p class="small ${shareTotal === 100 ? 'muted' : 'warn-text'}">${shareTotal === 100 ? 'Shares of the rest total 100%.' : `&#9888; Shares of the rest total ${shareTotal}%, they need to add up to 100%.`}</p>` : ''}
+      ${anyCredit ? '' : '<p class="small muted">Switch on Credit card or loan in an account to track what you owe.</p>'}
       <div class="btn-row"><button class="btn" data-add="account">Add account</button></div>
     </div>`;
 }

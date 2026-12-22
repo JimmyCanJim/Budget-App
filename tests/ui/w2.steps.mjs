@@ -5,6 +5,8 @@
 // Colours are read from lib/palette.js for the scheme of the run (SCHEME=light|dark).
 // Mobile redesign: the Home hero runs top to bottom (180deg) from the header colour, a category
 // row shows the limit as "of R x" under the bar, and the cache is budget-v2.3.
+// Credit tracker and rings: stored settings carry rings (null until customised), and the cache is
+// budget-v2.4 with 36 files.
 import { readFileSync } from 'node:fs';
 import { ACCENTS, ACCENT_KEYS } from '../../lib/palette.js';
 
@@ -125,7 +127,7 @@ export default [
       return { names: r.budgets.map((x) => x.name), settings: b.settings, accounts: b.accounts.map((a) => [a.name, a.share, a.extra]),
         expense: b.categories.filter((c) => c.kind === 'expense').map((c) => c.emoji + ' ' + c.name), label: text('#period-label'),
         accent: document.documentElement.dataset.accent, heroBg: hero.backgroundImage, heroText: text('.hero') };`),
-    log: `A9 Trip budget (expect names ["Trip"], settings {"accent":"rose","startDay":25,"split":false,"rule":{"need":80,"want":0,"saving":20,"combined":true}}, accounts [["Main",100,0]], 7 trip categories with emoji, label "25 Nov – 24 Dec", accent "rose", heroBg "${gradient('rose')}", heroText "Left this period 4 days left R 0,00 Income R 0,00 Spent R 0,00"):`,
+    log: `A9 Trip budget (expect names ["Trip"], settings {"accent":"rose","startDay":25,"split":false,"rule":{"need":80,"want":0,"saving":20,"combined":true},"rings":null}, accounts [["Main",100,0]], 7 trip categories with emoji, label "25 Nov – 24 Dec", accent "rose", heroBg "${gradient('rose')}", heroText "Left this period 4 days left R 0,00 Income R 0,00 Spent R 0,00"):`,
     shot: 'w2-07-home-trip-rose',
   },
 
@@ -172,14 +174,14 @@ export default [
   {
     js: js(`w.requestSubmit(); const b = byName('Household');
       return [root().budgets.map((x) => x.name), b.settings, b.accounts.map((a) => [a.name, a.share]), b.categories.length, b.categories.filter((c) => c.kind === 'expense').every((c) => c.accountId === b.accounts[1].id), text('#budget-name')];`),
-    log: 'C2 Household (expect [["Trip","Household"],{"accent":"ocean","startDay":1,"split":true,"rule":{"need":50,"want":30,"saving":20,"combined":false}},[["Credit",0],["Debit",0],["Savings",100]],12,true,"Household"]):',
+    log: 'C2 Household (expect [["Trip","Household"],{"accent":"ocean","startDay":1,"split":true,"rule":{"need":50,"want":30,"saving":20,"combined":false},"rings":null},[["Credit",0],["Debit",0],["Savings",100]],12,true,"Household"]):',
     wait: 800,
   },
   {
     js: js(`newBudget(); w.querySelector('#wtpl-side').click(); w.requestSubmit(); w.querySelector('#wday-15').click(); w.requestSubmit(); w.requestSubmit();
       w.querySelector('input[name="waccent"][value="emerald"]').click(); w.requestSubmit(); w.querySelector('input[name="rulePreset"][value="70/20/10"]').click(); w.requestSubmit();
       const b = byName('Side business'); return [b.settings, b.accounts.map((a) => [a.name, a.share]), b.categories.filter((c) => c.kind === 'income').map((c) => c.name), text('#period-label'), document.documentElement.dataset.accent];`),
-    log: 'C3 Side business (expect [{"accent":"emerald","startDay":15,"split":false,"rule":{"need":70,"want":10,"saving":20,"combined":false}},[["Main",100]],["Sales","Services","Other Income"],"15 Dec – 14 Jan","emerald"]):',
+    log: 'C3 Side business (expect [{"accent":"emerald","startDay":15,"split":false,"rule":{"need":70,"want":10,"saving":20,"combined":false},"rings":null},[["Main",100]],["Sales","Services","Other Income"],"15 Dec – 14 Jan","emerald"]):',
     wait: 800,
     shot: 'w2-11-home-side-emerald',
   },
@@ -198,7 +200,7 @@ export default [
   { js: js(`w.requestSubmit(); return [w.dataset.step, text('[data-err="rule"]'), $('#wiz').open];`), log: 'C4 total 90 refused (expect ["rule","These add up to 90%. Make them 100%.",true]):', wait: 200, shot: 'w2-12-rule-custom-error' },
   {
     js: js(`type(w['rule-saving'], '15'); w.requestSubmit(); const b = byName('Savings jar'); return [b.settings, b.accounts.map((a) => [a.name, a.share]), b.categories.map((c) => [c.kind, c.name, c.emoji])];`),
-    log: 'C4 Savings jar (expect [{"accent":"graphite","startDay":1,"split":true,"rule":{"need":60,"want":25,"saving":15,"combined":false}},[["Main",100]],[["expense","Other","📦"],["income","Income","💰"]]]):',
+    log: 'C4 Savings jar (expect [{"accent":"graphite","startDay":1,"split":true,"rule":{"need":60,"want":25,"saving":15,"combined":false},"rings":null},[["Main",100]],[["expense","Other","📦"],["income","Income","💰"]]]):',
     wait: 800,
   },
 
@@ -409,13 +411,13 @@ export default [
   },
   { js: js(`go('#overview');`), wait: 400 },
 
-  // J. Offline (page and service worker): the app renders from the budget-v2.3 cache.
+  // J. Offline (page and service worker): the app renders from the budget-v2.4 cache.
   { cdp: 'Network.enable' },
   { cdp: 'Network.emulateNetworkConditions', params: OFFLINE, workers: true, log: 'J offline on (expect page {} and serviceWorkers all "ok"):' },
   { js: `location.reload()`, wait: 2500 },
   {
-    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.3').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), $('#wiz').open, !!$('.hero')]));`),
-    log: 'J offline reload (expect [false,true,["budget-v2.3"],34,"Household",false,true]):',
+    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.4').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), $('#wiz').open, !!$('.hero')]));`),
+    log: 'J offline reload (expect [false,true,["budget-v2.4"],36,"Household",false,true]):',
     shot: 'w2-32-offline-home',
   },
 

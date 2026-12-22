@@ -1,7 +1,104 @@
-// Home (#overview): the period hero, reminders, income split, category budgets.
+// Home (#overview): the period hero, Left to spend rings, what you owe, reminders, income split,
+// category budgets.
 import * as L from '../../logic.js';
-import { esc, money, moneyParts, emojiDot, relDays, shortDate, periodName } from '../dom.js';
+import { esc, money, moneyParts, emojiDot, relDays, shortDate, dayMonth, periodName } from '../dom.js';
 import { budget, viewPeriod } from '../store.js';
+
+// Rands only ("R 1 234"), for the ring centres and limits.
+const rands = (cents) => moneyParts(cents)[0];
+
+// One ring: fills as the limit is spent (accent, amber from 90 %, red when over), what is left (or
+// over) in the centre, and the name and limit underneath. The numbers are printed, so the colour
+// never carries the status on its own.
+function ringTile(r) {
+  const over = r.status === 'over';
+  const warn = over || r.status === 'near';
+  const aria =
+    r.limit === 0
+      ? `${r.name}: ${money(r.spent)} spent, nothing assigned`
+      : over
+        ? `${r.name}: ${money(-r.left)} over the ${money(r.limit)} limit`
+        : `${r.name}: ${money(r.left)} left of ${money(r.limit)}`;
+  const amount = rands(over ? -r.left : r.left);
+  const dash = Math.round(r.pct * 1000) / 10;
+  const fill = dash > 0 ? `<circle class="ring-fill" cx="50" cy="50" r="42" pathLength="100" stroke-dasharray="${dash} 100" transform="rotate(-90 50 50)"/>` : '';
+  return `<li class="ring-tile" data-status="${r.status}" aria-label="${esc(aria)}">
+      <div class="ring">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/>${fill}</svg>
+        <div class="ring-centre"><span class="ring-amt" style="--len:${amount.length}">${esc(amount)}</span><span class="ring-sub">${over ? 'over' : 'left'}</span></div>
+      </div>
+      <div class="ring-name">${r.kind === 'category' ? emojiDot(r, 'sm') : ''}<span>${esc(r.name)}</span></div>
+      <div class="ring-limit">${warn ? '&#9888; ' : ''}${r.limit > 0 ? `of ${esc(rands(r.limit))}` : 'Nothing assigned'}</div>
+    </li>`;
+}
+
+// Left to spend for the period on screen. Always shown: it is where Customise lives.
+function ringsSection(b, key) {
+  const items = L.ringItems(b, key);
+  let body;
+  if (items.length) body = `<ul class="rings">${items.map(ringTile).join('')}</ul>`;
+  else {
+    const canPick = L.ringChoices(b, key).some((c) => !c.disabled);
+    const msg = canPick ? 'Nothing tracked here yet. Tap Customise to pick categories or accounts.' : 'Set limits in Plan to track them here.';
+    body = `<div class="card"><p class="small muted rings-empty">${msg}</p></div>`;
+  }
+  return `<div class="section-head"><h2>Left to spend</h2><button class="btn link" data-customise="rings">Customise</button></div>${body}`;
+}
+
+function payoffLine(s) {
+  const e = s.estimate;
+  const p = money(s.payment);
+  if (e.state === 'clear') return '<p class="debt-line">Nothing owed.</p>';
+  if (e.state === 'no-payment') return `<p class="debt-line muted">Set a monthly payment in Plan &rarr; Accounts to see when it's paid off.</p>`;
+  if (e.state === 'never') return `<p class="debt-line warn-text">&#9888; ${p} a month doesn't cover the interest (about ${money(e.interest)} a month). The balance won't go down.</p>`;
+  if (e.state === 'too-long') return `<p class="debt-line">More than 50 years at ${p} a month.</p>`;
+  const when = L.monthLabel(e.payoffMonth, { month: 'short', year: 'numeric' });
+  const assume = s.rateBps ? `At ${p} a month and ${L.formatRate(s.rateBps)} a year, with no new spending.` : `At ${p} a month, with no new spending.`;
+  return `<p class="debt-line"><strong>Debt-free by ${esc(when)}</strong> &middot; ${s.rateBps ? `${money(e.totalInterest)} interest` : 'no interest'}</p>
+      <p class="debt-line small muted">${esc(assume)}</p>`;
+}
+
+// One credit account today: what is owed, the limit, what has been paid off since tracking
+// started, and when it is paid off at the planned payment.
+function debtCard(b, acc, today) {
+  const s = L.creditSummary(b, acc, today);
+  const inCredit = s.balance < 0;
+  const [whole, cents] = moneyParts(Math.abs(s.balance));
+  let limit = '';
+  if (s.limit > 0) {
+    if (s.status === 'over') limit = `<p class="debt-line warn-text">&#9888; Over the limit by ${money(s.balance - s.limit)}</p>`;
+    else if (s.status === 'near') limit = `<p class="debt-line debt-near">&#9888; ${money(s.available)} available of ${money(s.limit)} limit, nearly used</p>`;
+    else limit = `<p class="debt-line muted">${money(s.available)} available of ${money(s.limit)} limit</p>`;
+  }
+  let paid = '';
+  const since = dayMonth(s.openingDate);
+  if (s.paidOff < 0) paid = `<p class="debt-line muted">${money(-s.paidOff)} more owed than on ${esc(since)}</p>`;
+  else if (s.progress !== null) {
+    const pct = Math.floor(s.progress * 100);
+    paid = `<div class="debt-paid">
+        <div class="row-top"><span>Paid off since ${esc(since)}</span><span class="amt">${money(s.paidOff)} &middot; ${pct}%</span></div>
+        <div class="track" role="img" aria-label="Paid off ${pct}% of ${esc(money(s.openingBalance))} since ${esc(since)}"><div class="fill" style="width:${pct}%"></div></div>
+      </div>`;
+  }
+  return `<div class="card debt-card" data-debt="${esc(acc.id)}">
+      <div class="debt-top"><strong class="debt-name">${esc(acc.name)}</strong><span class="badge">Today</span></div>
+      <div class="debt-figure"><p class="debt-amount">${whole}<span class="debt-cents">${cents}</span></p>${inCredit ? '<span class="debt-incredit">in credit</span>' : ''}</div>
+      ${limit}
+      ${paid}
+      ${payoffLine(s)}
+      <div class="btn-row">
+        <button class="btn primary" data-pay="${esc(acc.id)}" aria-label="Pay ${esc(acc.name)}">Pay</button>
+        <button class="btn" data-draw="${esc(acc.id)}" aria-label="Draw money from ${esc(acc.name)}">Draw</button>
+      </div>
+    </div>`;
+}
+
+// What you owe on every credit account, today (whatever period is on screen).
+function debtSection(b, today) {
+  const cards = L.creditAccounts(b);
+  if (!cards.length) return '';
+  return `<h2>What you owe</h2><div class="debts">${cards.map((acc) => debtCard(b, acc, today)).join('')}</div>`;
+}
 
 function reminderBanners(b) {
   const list = L.visibleReminders(b, L.todayISO());
@@ -108,6 +205,8 @@ export function renderHome(view) {
 
   view.innerHTML = `
     ${hero(b, sum)}
+    ${ringsSection(b, viewPeriod)}
+    ${debtSection(b, L.todayISO())}
     ${reminderBanners(b)}
     ${splitCard(b, viewPeriod)}
     <h2>Category limits</h2>

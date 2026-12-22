@@ -45,7 +45,7 @@ test('migrateV1 turns the v1 state into one Household budget and keeps every rec
   const b = root.budgets[0];
   assert.equal(root.activeBudgetId, b.id);
   assert.equal(b.name, 'Household');
-  assert.deepEqual(b.settings, { accent: 'ocean', startDay: 1, split: true, rule: { need: 50, want: 30, saving: 20, combined: false } });
+  assert.deepEqual(b.settings, { accent: 'ocean', startDay: 1, split: true, rule: { need: 50, want: 30, saving: 20, combined: false }, rings: null });
   assert.equal(b.createdOn, '2026-10-01', 'earliest date in the v1 data');
   assert.equal(b.dismissedUnspent, null);
   assert.deepEqual(ids(b.accounts), ids(V1.accounts));
@@ -53,7 +53,7 @@ test('migrateV1 turns the v1 state into one Household budget and keeps every rec
   assert.deepEqual(ids(b.transactions), ids(V1.transactions));
   assert.deepEqual(ids(b.recurring), ids(V1.recurring));
   assert.deepEqual(ids(b.reminders), ids(V1.reminders));
-  assert.deepEqual(b.accounts, V1.accounts, 'accounts unchanged');
+  assert.deepEqual(b.accounts, V1.accounts.map((a) => ({ ...a, credit: null })), 'accounts unchanged, not credit accounts');
   for (const [i, t] of b.transactions.entries()) {
     const old = V1.transactions[i];
     assert.deepEqual(t, { ...old, goalId: null }, `transaction ${old.id} keeps its fields`);
@@ -380,7 +380,7 @@ test('createBudget builds a Household budget from the template', () => {
   const b = L.createBudget({ name: 'Trip', today: TODAY });
   assert.equal(b.name, 'Trip');
   assert.equal(b.createdOn, TODAY);
-  assert.deepEqual(b.settings, { accent: 'ocean', startDay: 1, split: true, rule: { need: 50, want: 30, saving: 20, combined: false } });
+  assert.deepEqual(b.settings, { accent: 'ocean', startDay: 1, split: true, rule: { need: 50, want: 30, saving: 20, combined: false }, rings: null });
   assert.deepEqual(b.accounts.map((a) => [a.name, a.share, a.extra]), [['Credit', 0, 0], ['Debit', 0, 0], ['Savings', 100, 0]]);
   const debit = b.accounts[1];
   assert.ok(L.categoriesOfKind(b, 'expense').every((c) => c.accountId === debit.id && c.emoji && c.tag && c.color));
@@ -439,6 +439,7 @@ test('validateRoot repairs a dangling activeBudgetId and fills defaults for opti
   delete b.categories[0].color;
   delete b.transactions[0].goalId;
   delete b.recurring[0].subscription;
+  delete b.accounts[0].credit;
   const fixed = L.validateRoot(raw, { today: TODAY });
   assert.equal(fixed.activeBudgetId, root.budgets[0].id);
   assert.deepEqual(fixed, root, 'defaults restore the same values');
@@ -447,10 +448,10 @@ test('validateRoot repairs a dangling activeBudgetId and fills defaults for opti
 test('validateRoot keeps valid settings and replaces invalid ones with defaults', () => {
   const root = L.upgrade(clone(V1), { today: TODAY });
   const raw = clone(root);
-  raw.budgets[0].settings = { accent: 'teal', startDay: 25, split: false, rule: { need: 80, want: 0, saving: 20, combined: true } };
+  raw.budgets[0].settings = { accent: 'teal', startDay: 25, split: false, rule: { need: 80, want: 0, saving: 20, combined: true }, rings: [{ kind: 'category', id: 'c1' }] };
   assert.deepEqual(L.validateRoot(clone(raw)).budgets[0].settings, raw.budgets[0].settings);
   raw.budgets[0].settings = { accent: 'neon', startDay: 40, split: 'yes', rule: { need: 50, want: 50, saving: 50, combined: false } };
-  assert.deepEqual(L.validateRoot(clone(raw)).budgets[0].settings, { accent: 'ocean', startDay: 1, split: true, rule: { need: 50, want: 30, saving: 20, combined: false } });
+  assert.deepEqual(L.validateRoot(clone(raw)).budgets[0].settings, { accent: 'ocean', startDay: 1, split: true, rule: { need: 50, want: 30, saving: 20, combined: false }, rings: null });
 });
 
 test('validateRoot accepts save/withdraw with a goal and rejects broken budgets', () => {
@@ -493,4 +494,141 @@ test('eraseAllKeys removes every budget-app key and nothing else', () => {
 test('exportRoot writes the whole root as JSON', () => {
   const root = L.upgrade(clone(V1), { today: TODAY });
   assert.deepEqual(JSON.parse(L.exportRoot(root)), root);
+});
+
+// ---------- Credit accounts, card payments and draws, Left to spend rings ----------
+
+const CARD = { openingBalance: 1523456, openingDate: '2026-12-01', limit: 2000000, rateBps: 2075, payment: 150000 };
+
+// The migrated fixture with the given change applied to its budget (on a copy).
+function withBudget(change) {
+  const r = clone(L.upgrade(clone(V1), { today: TODAY }));
+  change(r.budgets[0]);
+  return r;
+}
+
+test('accounts are not credit accounts by default (v1 migration, old v2 roots, new budgets)', () => {
+  const migrated = L.upgrade(clone(V1), { today: TODAY }).budgets[0];
+  assert.ok(migrated.accounts.every((a) => a.credit === null));
+  assert.equal(migrated.settings.rings, null);
+  assert.ok(L.createBudget({ name: 'New', today: TODAY }).accounts.every((a) => a.credit === null));
+  assert.equal(L.createBudget({ name: 'New', today: TODAY }).settings.rings, null);
+});
+
+test('a v2 root saved before credit and rings existed loads with the defaults', () => {
+  const old = withBudget((b) => {
+    for (const a of b.accounts) delete a.credit;
+    delete b.settings.rings;
+  });
+  assert.ok(!('credit' in old.budgets[0].accounts[0]) && !('rings' in old.budgets[0].settings));
+  const loaded = L.upgrade(clone(old), { today: TODAY });
+  assert.deepEqual(loaded, L.upgrade(clone(V1), { today: TODAY }));
+});
+
+test('a valid credit setup is kept, with unknown keys dropped', () => {
+  const r = withBudget((b) => (b.accounts[0].credit = { ...CARD, balance: 99, note: 'x' }));
+  const acc = L.validateRoot(r).budgets[0].accounts[0];
+  assert.deepEqual(acc.credit, CARD);
+  const off = withBudget((b) => (b.accounts[0].credit = null));
+  assert.equal(L.validateRoot(off).budgets[0].accounts[0].credit, null);
+});
+
+test('an invalid credit setup refuses the backup', () => {
+  const bad = [
+    'yes',
+    [],
+    { ...CARD, openingBalance: -1 },
+    { ...CARD, openingBalance: 1.5 },
+    { ...CARD, openingDate: '1 Dec 2026' },
+    { ...CARD, openingDate: undefined },
+    { ...CARD, limit: -100 },
+    { ...CARD, rateBps: 10001 },
+    { ...CARD, rateBps: 20.75 },
+    { ...CARD, payment: '1500' },
+  ];
+  for (const credit of bad) {
+    assert.throws(() => L.validateRoot(withBudget((b) => (b.accounts[0].credit = credit))), /invalid account/, JSON.stringify(credit));
+  }
+  const edge = { ...CARD, limit: 0, rateBps: 10000, payment: 0, openingBalance: 0 };
+  assert.doesNotThrow(() => L.validateRoot(withBudget((b) => (b.accounts[0].credit = edge))));
+});
+
+test('card payments and draws are accepted with an account and normalised; without an account they are refused', () => {
+  const withTx = (t) => withBudget((b) => b.transactions.push({ id: 'n', date: '2026-12-10', amount: 150000, categoryId: null, goalId: null, note: '', ...t }));
+  const card = clone(V1).accounts[0].id;
+  const debit = clone(V1).accounts[1].id;
+  const last = (r) => L.validateRoot(r).budgets[0].transactions.at(-1);
+  assert.equal(last(withTx({ type: 'pay', accountId: card, transferAccountId: debit })).transferAccountId, debit);
+  assert.equal(last(withTx({ type: 'draw', accountId: card })).transferAccountId, null, 'missing: not tracked');
+  assert.equal(last(withTx({ type: 'pay', accountId: card, transferAccountId: '' })).transferAccountId, null, 'empty: not tracked');
+  assert.equal(last(withTx({ type: 'pay', accountId: card, transferAccountId: 7 })).transferAccountId, null);
+  assert.throws(() => L.validateRoot(withTx({ type: 'pay', accountId: null })), /transaction/);
+  assert.throws(() => L.validateRoot(withTx({ type: 'draw', accountId: '' })), /transaction/);
+  assert.throws(() => L.validateRoot(withTx({ type: 'pay' })), /transaction/);
+  const expense = L.validateRoot(withBudget(() => {})).budgets[0].transactions[0];
+  assert.equal('transferAccountId' in expense, false, 'income and expenses do not get the field');
+});
+
+test('card payments and draws never carry a category or a goal', () => {
+  const card = clone(V1).accounts[0].id;
+  const cat = clone(V1).categories[0].id;
+  const r = withBudget((b) =>
+    b.transactions.push(
+      { id: 'p', date: '2026-12-10', type: 'pay', amount: 100, accountId: card, categoryId: cat, goalId: 'g1', note: '' },
+      { id: 'd', date: '2026-12-11', type: 'draw', amount: 100, accountId: card, note: '' },
+    ),
+  );
+  const moves = L.validateRoot(r).budgets[0].transactions.filter((t) => t.type === 'pay' || t.type === 'draw');
+  assert.deepEqual(
+    moves.map((t) => [t.id, t.categoryId, t.goalId]),
+    [
+      ['p', null, null],
+      ['d', null, null],
+    ],
+  );
+  const save = L.validateRoot(withBudget((b) => b.transactions.push({ id: 's', date: '2026-12-12', type: 'save', amount: 100, categoryId: null, accountId: null, goalId: 'g1', note: '' })));
+  assert.equal(save.budgets[0].transactions.at(-1).goalId, 'g1', 'goal money keeps its goal');
+});
+
+test('settings.rings is normalised leniently', () => {
+  const rings = (value) => L.validateRoot(withBudget((b) => (b.settings.rings = value))).budgets[0].settings.rings;
+  assert.equal(rings(undefined), null);
+  assert.equal(rings('all'), null);
+  assert.equal(rings({ kind: 'category', id: 'c1' }), null);
+  assert.deepEqual(rings([]), [], 'an empty pick list is kept');
+  assert.deepEqual(
+    rings([
+      { kind: 'category', id: 'c1', extra: true },
+      { kind: 'account', id: 'a1' },
+      { kind: 'goal', id: 'g1' },
+      { kind: 'category', id: '' },
+      { kind: 'category', id: 5 },
+      null,
+      'c2',
+      { kind: 'category', id: 'c1' },
+      { kind: 'account', id: 'c1' },
+    ]),
+    [
+      { kind: 'category', id: 'c1' },
+      { kind: 'account', id: 'a1' },
+      { kind: 'account', id: 'c1' },
+    ],
+  );
+});
+
+test('upgrade is idempotent with credit accounts, card moves and rings present', () => {
+  const r = withBudget((b) => {
+    b.accounts[0].credit = { ...CARD };
+    b.transactions.push(
+      { id: 'p', date: '2026-12-10', type: 'pay', amount: 150000, accountId: b.accounts[0].id, transferAccountId: b.accounts[1].id, categoryId: null, goalId: null, note: '' },
+      { id: 'd', date: '2026-12-12', type: 'draw', amount: 80000, accountId: b.accounts[0].id, transferAccountId: null, categoryId: null, goalId: null, note: 'ATM' },
+    );
+    b.settings.rings = [{ kind: 'category', id: b.categories[0].id }, { kind: 'account', id: b.accounts[1].id }];
+  });
+  const once = L.upgrade(JSON.parse(L.exportRoot(r)), { today: TODAY });
+  assert.deepEqual(once, r);
+  assert.deepEqual(L.upgrade(clone(once), { today: TODAY }), once);
+  const storage = memoryStorage();
+  L.saveRoot(storage, once);
+  assert.deepEqual(L.loadRoot(storage, { today: TODAY }), { root: once, problem: null });
 });

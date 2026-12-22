@@ -9,5 +9,7 @@ export * from './lib/templates.js';
 export * from './lib/store.js';
 export * from './lib/budget.js';
 export * from './lib/split.js';
+export * from './lib/credit.js';
+export * from './lib/rings.js';
 export * from './lib/recurring.js';
 export * from './lib/io.js';

@@ -113,7 +113,7 @@ test('toCSV escapes quotes, commas and newlines', () => {
   const { s, cat } = stateWith();
   s.transactions.push({ id: '1', date: '2026-12-01', type: 'expense', amount: 12345, categoryId: cat('Groceries').id, note: 'Milk, "bread"\nand eggs' });
   const csv = L.toCSV(s);
-  assert.equal(csv, 'Date,Type,Category,Account,Amount,Note,Goal\r\n2026-12-01,expense,Groceries,,123.45,"Milk, ""bread""\nand eggs",\r\n');
+  assert.equal(csv, 'Date,Type,Category,Account,Amount,Note,Goal,Other account\r\n2026-12-01,expense,Groceries,,123.45,"Milk, ""bread""\nand eggs",,\r\n');
 });
 
 test('validateV1 round-trips a saved v1 state and rejects bad files', () => {

@@ -342,6 +342,67 @@ main > .hero::after { top: auto; bottom: -130px; }
 .cat-sub { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
 .cat-limit { color: var(--text-2); font-weight: 500; }
 
+/* ---------- Left to spend: one ring per picked category or account ---------- */
+
+/* A section title with its action on the same line; the action wraps under it when space runs out. */
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin: 16px 4px 0; }
+.section-head h2 { margin: 0; }
+.section-head .btn.link { margin-right: -4px; }
+.rings-empty { margin: 0; }
+
+/* Two per row on every phone (main is at most 560px wide), so four rings make a 2 x 2 block. */
+.rings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+/* The meter colour (accent, amber from 90 %, red when over); the track is a lighter step of it. */
+.ring-tile {
+  --ring-c: var(--accent);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+.ring-tile[data-status="near"] { --ring-c: var(--warning); }
+.ring-tile[data-status="over"] { --ring-c: var(--critical); }
+.ring { position: relative; width: min(104px, 86cqi); aspect-ratio: 1; margin-bottom: 6px; }
+.ring svg { display: block; width: 100%; height: 100%; }
+.ring circle { fill: none; stroke-width: 10; }
+.ring-track { stroke: var(--track); stroke: color-mix(in srgb, var(--ring-c) 18%, var(--surface)); }
+.ring-fill { stroke: var(--ring-c); stroke-linecap: round; }
+.ring-centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+/* --len (characters, set by Home) shrinks long amounts so they stay inside the hole of the ring. */
+.ring-amt { font-size: min(1rem, calc(130px / var(--len, 8)), calc(107cqi / var(--len, 8))); font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text); }
+.ring-sub { font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
+.ring-tile[data-status="over"] :is(.ring-amt, .ring-sub) { color: var(--critical-text); }
+.ring-name { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; font-size: var(--fs-sm); font-weight: 700; }
+.ring-name > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring-name .emoji-dot.sm { width: 22px; height: 22px; border-radius: 7px; font-size: 0.75rem; }
+.ring-limit { font-size: var(--fs-xs); font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* ---------- What you owe: one card per credit account, today ---------- */
+
+.debts { display: flex; flex-direction: column; gap: 12px; }
+.debt-card { container-type: inline-size; display: flex; flex-direction: column; gap: 4px; }
+.debt-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.debt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.debt-figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 4px 0 2px; }
+/* The card type scale (it sits on the surface, not the hero), shrinking with the card. */
+.debt-amount { margin: 0; font-size: min(var(--fs-2xl), 11cqi); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.debt-cents { font-size: 0.55em; font-weight: 700; letter-spacing: 0; color: var(--text-2); }
+.debt-incredit { font-size: var(--fs-sm); font-weight: 700; color: var(--good-text); }
+.debt-line { margin: 0; font-size: var(--fs-sm); }
+.debt-near { font-weight: 600; }
+.debt-paid { margin: 6px 0 2px; font-size: var(--fs-sm); }
+.debt-paid .row-top { font-size: var(--fs-sm); }
+.debt-paid .track { margin: 8px 0 0; }
+.debt-card .btn-row { margin-top: 12px; }
+
 /* ---------- Transactions ---------- */
 
 .day-head {
@@ -376,6 +437,8 @@ main > .hero::after { top: auto; bottom: -130px; }
 }
 .tx .tx-amt { font-size: var(--fs-md); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tx .tx-amt.income { color: var(--good-text); }
+/* Card payments and draws move money; they are neither income nor spending. */
+.tx .tx-amt.transfer { color: var(--text); }
 .badge {
   display: inline-block;
   padding: 2px 9px;
@@ -609,6 +672,18 @@ dialog h3 { margin: 0; font-size: var(--fs-xl); font-weight: 800; letter-spacing
 
 .check { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); cursor: pointer; }
 .check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+
+/* Customise Left to spend: a checkbox row per category or account, with up/down arrows. */
+.pick-intro { margin: 0; }
+.pick-row { display: flex; align-items: center; gap: 4px; padding: 6px 0; }
+.pick-check { flex: 1; min-width: 0; min-height: 44px; font-size: var(--fs-md); }
+.pick-text { display: flex; flex-direction: column; min-width: 0; }
+.pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pick-row:not([data-pick]) .pick-check { cursor: default; }
+.pick-row:not([data-pick]) .pick-name { color: var(--text-2); }
+/* A block of fields shown or hidden together (e.g. the credit fields of an account). */
+.dlg-group { display: flex; flex-direction: column; gap: 16px; }
+.dlg-group > p { margin: 0; }
 
 /* ---------- Pickers ---------- */
 
@@ -935,7 +1010,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- Reminders, notes ---------- */
 
-.reminders { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.reminders { display: flex; flex-direction: column; gap: 10px; margin: 20px 0 12px; }
 .reminder .rem-top { display: flex; gap: 10px; align-items: flex-start; }
 .reminder .rem-icon { font-size: 1.2rem; line-height: 1.4; }
 .reminder .btn-row { margin-top: 12px; }

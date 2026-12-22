@@ -5,7 +5,7 @@ import { budget, viewPeriod, setViewPeriod, save, refreshAuto, setRenderer } fro
 import { installTheme, applyAccent } from './ui/theme.js';
 import { dialogOpen } from './ui/dialog.js';
 import { loadNotice, loadAction } from './ui/notice.js';
-import { openTransaction, openAccount, openCategory, openRecurring, openReminder, reminderCalendar, openBudgetSettings } from './ui/forms.js';
+import { openTransaction, openAccount, openCardMove, openRingsCustomise, openCategory, openRecurring, openReminder, reminderCalendar, openBudgetSettings } from './ui/forms.js';
 import { openSwitcher } from './ui/switcher.js';
 import { syncWizard } from './ui/wizard.js';
 import { renderHome } from './ui/views/home.js';
@@ -95,10 +95,14 @@ view.addEventListener('click', (e) => {
   }
   if (d.tx) {
     const tx = b.transactions.find((x) => x.id === d.tx);
-    // Goal money (save/withdraw) gets its own screens later; the dialog edits income and expenses.
+    // Goal money (save/withdraw) gets its own screens later; card payments and draws have their own dialog.
     if (tx && (tx.type === 'income' || tx.type === 'expense')) openTransaction(tx);
+    else if (tx && (tx.type === 'pay' || tx.type === 'draw')) openCardMove(tx);
     return;
   }
+  if (d.pay) return openCardMove(null, { type: 'pay', accountId: d.pay });
+  if (d.draw) return openCardMove(null, { type: 'draw', accountId: d.draw });
+  if (d.customise === 'rings') return openRingsCustomise();
   if (d.acc) return openAccount(L.accountById(b, d.acc));
   if (d.cat) return openCategory(L.categoryById(b, d.cat));
   if (d.rec) return openRecurring(L.recurringById(b, d.rec));

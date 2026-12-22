@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../logic.js';
-import { themeCSS } from '../ui/theme.js';
+import { themeCSS, themeColors } from '../ui/theme.js';
 
 const css = themeCSS();
 const [lightPart, darkPart] = css.split('@media (prefers-color-scheme: dark)');
@@ -42,4 +42,13 @@ test('hero ink comes from the palette values the contrast test checks', () => {
   assert.ok(root.includes(`--hero-ink: ${L.HERO.text};`));
   assert.ok(root.includes(`--hero-muted: rgba(255, 255, 255, ${L.HERO.mutedAlpha});`));
   assert.ok(root.includes(`--hero-tile: rgba(0, 0, 0, ${L.HERO.tileShade});`));
+});
+
+test('the Android status bar colour is the first hero stop of the accent, for light and dark', () => {
+  for (const key of L.ACCENT_KEYS) {
+    assert.deepEqual(themeColors(key), { light: L.ACCENTS[key].light.from, dark: L.ACCENTS[key].dark.from }, key);
+  }
+  const fallback = { light: L.ACCENTS[L.DEFAULT_ACCENT].light.from, dark: L.ACCENTS[L.DEFAULT_ACCENT].dark.from };
+  assert.deepEqual(themeColors('no-such-accent'), fallback);
+  assert.deepEqual(themeColors(undefined), fallback);
 });

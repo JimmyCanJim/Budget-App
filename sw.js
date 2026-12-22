@@ -1,5 +1,7 @@
 // Offline cache for the app shell. Bump VERSION whenever any cached file changes.
-const VERSION = 'budget-v2.2';
+const VERSION = 'budget-v2.3';
+// On a slow connection the cached copy is used after this long (the network still refreshes the cache).
+const NETWORK_TIMEOUT_MS = 4000;
 const ASSETS = [
   './',
   './index.html',
@@ -37,8 +39,15 @@ const ASSETS = [
   './icons/apple-touch-icon.png',
 ];
 
+// 'reload' fetches every file from the server, past the HTTP cache, so a new version never
+// stores an older file.
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches
+      .open(VERSION)
+      .then((cache) => cache.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -51,21 +60,46 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Cache first, falling back to the network (and caching what it returns).
+// Network first, so a new deploy shows on the next launch; the cache answers offline, or when the
+// network is slow. Only this app's own GET requests.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(
-      (hit) =>
-        hit ||
-        fetch(req).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(VERSION).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        }),
-    ),
-  );
+  event.respondWith(networkFirst(event));
 });
+
+// The cached copy, or for a page the app shell; undefined when nothing is cached.
+function fromCache(req) {
+  return caches
+    .match(req, { ignoreSearch: true })
+    .then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined))
+    .catch(() => undefined);
+}
+
+function networkFirst(event) {
+  const req = event.request;
+  let saved = Promise.resolve();
+  // 'no-cache' revalidates with the server: GitHub Pages lets the HTTP cache keep files for 10 minutes.
+  const network = fetch(req, { cache: 'no-cache' }).then((res) => {
+    if (res.status === 200) {
+      const copy = res.clone();
+      saved = caches.open(VERSION).then((cache) => cache.put(req, copy));
+    }
+    return res;
+  });
+  // Registered now, while the event is still running: the worker stays alive until the answer is
+  // cached, also when the timeout has already answered from the cache.
+  event.waitUntil(network.then(() => saved).catch(() => {}));
+
+  return new Promise((resolve) => {
+    let answered = false;
+    const answer = (res) => {
+      if (answered) return;
+      answered = true;
+      clearTimeout(timer);
+      resolve(res);
+    };
+    const timer = setTimeout(() => fromCache(req).then((hit) => hit && answer(hit)), NETWORK_TIMEOUT_MS);
+    network.then(answer, () => fromCache(req).then((hit) => answer(hit || Response.error())));
+  });
+}

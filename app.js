@@ -24,6 +24,7 @@ let tab = 'overview';
 function render() {
   hideTip();
   const b = budget();
+  document.body.dataset.tab = tab; // styling hook: on Home the hero continues the header
   applyAccent(b?.settings.accent);
   syncWizard();
   document.querySelectorAll('.tabbar a').forEach((a) => {
@@ -46,7 +47,10 @@ function render() {
   $('#next-period').style.visibility = periodTab ? 'visible' : 'hidden';
   $('#add-tx').hidden = !(tab === 'overview' || tab === 'transactions');
   VIEWS[tab](view);
-  view.insertAdjacentHTML('afterbegin', loadNotice());
+  // Below the hero, which stays attached to the header.
+  const hero = view.querySelector(':scope > .hero');
+  if (hero) hero.insertAdjacentHTML('afterend', loadNotice());
+  else view.insertAdjacentHTML('afterbegin', loadNotice());
 }
 
 function route() {

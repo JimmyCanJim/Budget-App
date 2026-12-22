@@ -6,6 +6,7 @@
 // the cache is budget-v2.2, and with no budgets left the unreadable-data notice is on the wizard.
 // W2 correction pass: a wizard budget that cannot be saved is not kept (the wizard stays open on
 // the notice), and the Home section is "Category limits".
+// Mobile redesign: the cache is budget-v2.3 (network first).
 import { readFileSync } from 'node:fs';
 
 const compact = (name) => JSON.stringify(JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8')));
@@ -127,8 +128,8 @@ export default [
   { cdp: 'Network.emulateNetworkConditions', params: OFFLINE, workers: true, log: 'offline on (expect page {} and serviceWorkers all "ok"):' },
   { js: `location.reload()`, wait: 2500 },
   {
-    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.2').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), text('#view').slice(0, 39)]));`),
-    log: 'offline reload on #plan (expect [false,true,["budget-v2.2"],34,"Household (restored)","Budget Name Household (restored) Colour"]):',
+    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.3').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), text('#view').slice(0, 39)]));`),
+    log: 'offline reload on #plan (expect [false,true,["budget-v2.3"],34,"Household (restored)","Budget Name Household (restored) Colour"]):',
     shot: '14-offline-home',
   },
   { js: js(`go('#transactions');`), wait: 500 },

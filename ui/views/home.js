@@ -1,4 +1,4 @@
-// Home (#overview): reminders, the period hero, income split, category budgets.
+// Home (#overview): the period hero, reminders, income split, category budgets.
 import * as L from '../../logic.js';
 import { esc, money, moneyParts, emojiDot, relDays, shortDate, periodName } from '../dom.js';
 import { budget, viewPeriod } from '../store.js';
@@ -80,19 +80,20 @@ function hero(b, sum) {
     </section>`;
 }
 
+// Name and spent on top, the bar, then what is left and the limit underneath.
 function categoryRow(r) {
   const status = L.budgetStatus(r);
   const pct = r.budget ? Math.min(100, (r.spent / r.budget) * 100) : 0;
-  let sub;
-  if (status === 'none') sub = `<div class="row-sub">No limit set</div>`;
-  else if (status === 'over') sub = `<div class="row-sub over">&#9888; Over by ${money(-r.remaining)}</div>`;
-  else sub = `<div class="row-sub">${money(r.remaining)} left${status === 'near' ? ', nearly used up' : ''}</div>`;
+  let left;
+  if (status === 'none') left = 'No limit set';
+  else if (status === 'over') left = `&#9888; Over by ${money(-r.remaining)}`;
+  else left = `${money(r.remaining)} left${status === 'near' ? ', nearly used up' : ''}`;
   return `<li class="budget-row cat-row">
       ${emojiDot(r.category)}
       <div class="cat-main">
-        <div class="row-top"><span class="cat-name">${esc(r.category.name)}</span><span class="amt">${money(r.spent)}${r.budget ? ` <span class="muted">/ ${money(r.budget)}</span>` : ''}</span></div>
+        <div class="row-top"><span class="cat-name">${esc(r.category.name)}</span><span class="amt">${money(r.spent)}</span></div>
         ${r.budget ? `<div class="track"><div class="fill ${status}" style="width:${pct}%"></div></div>` : ''}
-        ${sub}
+        <div class="row-sub cat-sub${status === 'over' ? ' over' : ''}"><span>${left}</span>${r.budget ? `<span class="cat-limit">of ${money(r.budget)}</span>` : ''}</div>
       </div>
     </li>`;
 }
@@ -106,8 +107,8 @@ export function renderHome(view) {
     : `<p class="empty">No limits set yet. Set them in Plan &rarr; Expense categories.</p>`;
 
   view.innerHTML = `
-    ${reminderBanners(b)}
     ${hero(b, sum)}
+    ${reminderBanners(b)}
     ${splitCard(b, viewPeriod)}
     <h2>Category limits</h2>
     <div class="card">${limits}</div>`;

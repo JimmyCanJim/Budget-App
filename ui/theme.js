@@ -29,6 +29,18 @@ export function installTheme() {
   document.head.append(style);
 }
 
+// The Android status bar (<meta name="theme-color">) continues the accent band at the top.
+export function themeColors(key) {
+  const a = L.ACCENTS[Object.hasOwn(L.ACCENTS, key ?? '') ? key : L.DEFAULT_ACCENT];
+  return { light: a.light.from, dark: a.dark.from };
+}
+
 export function applyAccent(key) {
-  document.documentElement.dataset.accent = L.ACCENTS[key] ? key : L.DEFAULT_ACCENT;
+  const k = L.ACCENTS[key] ? key : L.DEFAULT_ACCENT;
+  document.documentElement.dataset.accent = k;
+  const colors = themeColors(k);
+  for (const mode of ['light', 'dark']) {
+    const meta = document.querySelector(`meta[name="theme-color"][media*="${mode}"]`);
+    if (meta && meta.content !== colors[mode]) meta.content = colors[mode];
+  }
 }

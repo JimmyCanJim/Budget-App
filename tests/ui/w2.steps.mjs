@@ -3,6 +3,8 @@
 // Each logged value has its expectation in the label. Date-dependent expectations assume a run
 // between 2026-12-15 and 2026-12-24 (the W2 verification date is 2026-12-21).
 // Colours are read from lib/palette.js for the scheme of the run (SCHEME=light|dark).
+// Mobile redesign: the Home hero runs top to bottom (180deg) from the header colour, a category
+// row shows the limit as "of R x" under the bar, and the cache is budget-v2.3.
 import { readFileSync } from 'node:fs';
 import { ACCENTS, ACCENT_KEYS } from '../../lib/palette.js';
 
@@ -10,7 +12,9 @@ const SCHEME = process.env.SCHEME === 'dark' ? 'dark' : 'light';
 const REDUCED = process.env.MOTION === 'reduce';
 const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
 const stops = (key) => [rgb(ACCENTS[key][SCHEME].from), rgb(ACCENTS[key][SCHEME].to)];
-const gradient = (key) => `linear-gradient(135deg, ${stops(key).join(', ')})`;
+// The Home hero (main > .hero) runs top to bottom (180deg); Chrome leaves that default direction out
+// of the computed value. The wizard's colour preview keeps the 135deg card.
+const gradient = (key) => `linear-gradient(${stops(key).join(', ')})`;
 
 const compact = (name) => JSON.stringify(JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8')));
 const V1 = compact('v1-state.json');
@@ -238,7 +242,7 @@ export default [
   { js: js(`go('#overview');`), wait: 400 },
   {
     js: js(`$('#add-tx').click(); f.amount.value = '420'; const s = f.categoryId; s.value = [...s.options].find((o) => o.text === 'Groceries').value; s.dispatchEvent(new Event('change')); f.requestSubmit(); return text('.cat-row');`),
-    log: 'D5 Home row with the new icon (expect "🥦 Groceries R 420,00 / R 3 000,00 R 2 580,00 left"):',
+    log: 'D5 Home row with the new icon (expect "🥦 Groceries R 420,00 R 2 580,00 left of R 3 000,00"):',
     wait: 500,
     shot: 'w2-14-home-household',
   },
@@ -405,13 +409,13 @@ export default [
   },
   { js: js(`go('#overview');`), wait: 400 },
 
-  // J. Offline (page and service worker): the app renders from the budget-v2.2 cache.
+  // J. Offline (page and service worker): the app renders from the budget-v2.3 cache.
   { cdp: 'Network.enable' },
   { cdp: 'Network.emulateNetworkConditions', params: OFFLINE, workers: true, log: 'J offline on (expect page {} and serviceWorkers all "ok"):' },
   { js: `location.reload()`, wait: 2500 },
   {
-    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.2').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), $('#wiz').open, !!$('.hero')]));`),
-    log: 'J offline reload (expect [false,true,["budget-v2.2"],34,"Household",false,true]):',
+    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.3').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), $('#wiz').open, !!$('.hero')]));`),
+    log: 'J offline reload (expect [false,true,["budget-v2.3"],34,"Household",false,true]):',
     shot: 'w2-32-offline-home',
   },
 

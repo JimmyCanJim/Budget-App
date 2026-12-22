@@ -18,10 +18,9 @@ function axisLabel(cents, compact) {
   return `R${+(r / 1e3).toFixed(1)}k`;
 }
 
-// Axis label under a column: "Dec" for calendar months, "25 Dec" (period start) otherwise.
+// Axis label under a column: "Dec" for a plain calendar month, "25 Dec" (period start) otherwise.
 function shortPeriod(b, key) {
-  const d = b.settings.startDay;
-  return d === 1 ? L.monthLabel(key, { month: 'short' }) : dayMonth(L.periodRange(key, d).start);
+  return L.budgetIsCalendarPeriod(b, key) ? L.monthLabel(key, { month: 'short' }) : dayMonth(L.budgetPeriodRange(b, key).start);
 }
 
 function columnChartSVG(b, hist, width) {
@@ -97,7 +96,7 @@ export function renderInsights(view) {
       <details class="table-view"><summary>Show as table</summary><table>
         <thead><tr><th>${calendar ? 'Month' : 'Period'}</th><th class="num">Income</th><th class="num">Expenses</th></tr></thead>
         <tbody>${hist
-          .map((m) => `<tr><td>${esc(calendar ? L.monthLabel(m.key, { month: 'short', year: 'numeric' }) : periodName(b, m.key))}</td><td class="num">${money(m.income)}</td><td class="num">${money(m.expense)}</td></tr>`)
+          .map((m) => `<tr><td>${esc(L.budgetIsCalendarPeriod(b, m.key) ? L.monthLabel(m.key, { month: 'short', year: 'numeric' }) : periodName(b, m.key))}</td><td class="num">${money(m.income)}</td><td class="num">${money(m.expense)}</td></tr>`)
           .join('')}</tbody>
       </table></details>`
     : `<p class="empty">Nothing logged in the last six ${calendar ? 'months' : 'periods'} yet.</p>`;

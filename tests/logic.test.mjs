@@ -27,6 +27,21 @@ test('parseAmount rejects invalid, zero and negative input', () => {
   }
 });
 
+test('parseSignedAmount reads an optional leading minus and allows 0', () => {
+  assert.equal(L.parseSignedAmount(''), null);
+  assert.equal(L.parseSignedAmount('   '), null);
+  assert.equal(L.parseSignedAmount(null), null);
+  assert.ok(Object.is(L.parseSignedAmount('0'), 0));
+  assert.ok(Object.is(L.parseSignedAmount('-0'), 0), '-0 is 0, never -0');
+  assert.ok(Object.is(L.parseSignedAmount('-0,00'), 0));
+  assert.equal(L.parseSignedAmount('-150,50'), -15050);
+  assert.equal(L.parseSignedAmount('1 234,56'), 123456);
+  assert.equal(L.parseSignedAmount(' -1 234.56 '), -123456);
+  assert.equal(L.parseSignedAmount('R1,234.50'), 123450);
+  assert.equal(L.parseSignedAmount('-R26 05'), -260500);
+  for (const bad of ['--1', '1-', 'abc', '1.234', '-', '+5', '1,2,3']) assert.equal(L.parseSignedAmount(bad), null, `expected null for ${bad}`);
+});
+
 test('formatMoney formats rand', () => {
   assert.match(L.formatMoney(123456), /^R\s?1\s?234,56$/);
 });
@@ -113,7 +128,7 @@ test('toCSV escapes quotes, commas and newlines', () => {
   const { s, cat } = stateWith();
   s.transactions.push({ id: '1', date: '2026-12-01', type: 'expense', amount: 12345, categoryId: cat('Groceries').id, note: 'Milk, "bread"\nand eggs' });
   const csv = L.toCSV(s);
-  assert.equal(csv, 'Date,Type,Category,Account,Amount,Note,Goal,Other account\r\n2026-12-01,expense,Groceries,,123.45,"Milk, ""bread""\nand eggs",,\r\n');
+  assert.equal(csv, 'Date,Type,Category,Account,Amount,Note,Goal,To account\r\n2026-12-01,expense,Groceries,,123.45,"Milk, ""bread""\nand eggs",,\r\n');
 });
 
 test('validateV1 round-trips a saved v1 state and rejects bad files', () => {
@@ -326,4 +341,13 @@ test('toICS gives the same reminder in two budgets different calendar UIDs', () 
 test('addDays and daysBetween', () => {
   assert.equal(L.addDays('2027-03-01', -1), '2027-02-28');
   assert.equal(L.daysBetween('2027-05-18', '2027-06-01'), 14);
+});
+
+test('isDate and isMonth accept only real calendar dates and months', () => {
+  for (const s of ['2026-12-22', '2028-02-29', '2027-01-01', '2026-12-31']) assert.equal(L.isDate(s), true, s);
+  for (const s of ['2026-02-29', '2026-02-30', '2026-13-01', '2026-00-10', '2026-12-32', '2026-12-00', '2026-1-01', '2026-12-1', '20261222', '', null, undefined, 20261222]) {
+    assert.equal(L.isDate(s), false, String(s));
+  }
+  for (const s of ['2026-12', '2027-01']) assert.equal(L.isMonth(s), true, s);
+  for (const s of ['2026-13', '2026-00', '2026-1', '2026-12-01', '', null, 202612]) assert.equal(L.isMonth(s), false, String(s));
 });

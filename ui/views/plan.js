@@ -12,7 +12,7 @@ function budgetSection(b) {
       <ul class="list">
         <li><button class="set-row" data-budget="edit"><span>Name</span><span class="amt">${esc(b.name)}</span></button></li>
         <li><button class="set-row" data-budget="edit"><span>Colour</span><span class="amt budget-item"><span class="chip-dot" data-accent="${esc(b.settings.accent)}" aria-hidden="true"></span>${esc(L.ACCENTS[b.settings.accent].name)}</span></button></li>
-        <li><button class="set-row" data-budget="edit"><span>Period</span><span class="amt">${esc(period)} &middot; ${esc(periodName(b, L.periodOf(L.todayISO(), d)))}</span></button></li>
+        <li><button class="set-row" data-budget="edit"><span>Period</span><span class="amt">${esc(period)} &middot; ${esc(periodName(b, L.budgetPeriodOf(b, L.todayISO())))}</span></button></li>
         <li><button class="set-row" data-budget="edit"><span>Income split</span><span class="amt">${b.settings.split ? 'On' : 'Off'}</span></button></li>
         <li><button class="set-row" data-budget="edit"><span>Saving rule</span><span class="amt">${esc(L.ruleName(b.settings.rule))}</span></button></li>
       </ul>
@@ -28,18 +28,23 @@ function accountsSection(b) {
   const shareTotal = b.accounts.reduce((s, a) => s + a.share, 0);
   const today = L.todayISO();
   const anyCredit = b.accounts.some(L.isCredit);
-  const creditLine = (a) => {
-    if (!L.isCredit(a)) return '';
-    const owed = L.creditBalance(b, a, today);
-    return `<br><span class="small muted">Credit &middot; ${owed < 0 ? `${money(-owed)} in credit` : `${money(owed)} owed`}</span>`;
+  const anyUnset = b.accounts.some((a) => !a.opening);
+  // Second line: the balance today (a card: what is owed), or that it is not set yet.
+  const balanceLine = (a) => {
+    const balance = L.accountBalance(b, a, today);
+    let text;
+    if (L.isCredit(a)) text = `Credit &middot; ${balance === null ? 'balance not set' : balance > 0 ? `${money(balance)} in credit` : `${money(0 - balance)} owed`}`;
+    else text = balance === null ? 'Balance not set' : `Balance ${money(balance)}`;
+    return `<br><span class="small muted">${text}</span>`;
   };
+  const hint = anyUnset ? 'Tap an account to set its balance on a date.' : anyCredit ? '' : 'Switch on Credit card or loan in an account to track what you owe.';
   const rows = b.accounts
     .map((a, i) => {
       const bits = [];
       if (a.extra) bits.push(`+${money(a.extra)}`);
       bits.push(`${a.share}% of rest`);
       return `<li class="acc-row">
-        <button class="set-row" data-acc="${esc(a.id)}"><span>${split ? `${i + 1}. ` : ''}${esc(a.name)}${creditLine(a)}</span><span class="amt">${split ? bits.join(' &middot; ') : ''}</span></button>
+        <button class="set-row" data-acc="${esc(a.id)}"><span>${split ? `${i + 1}. ` : ''}${esc(a.name)}${balanceLine(a)}</span><span class="amt">${split ? bits.join(' &middot; ') : ''}</span></button>
         ${
           split
             ? `<span class="move">
@@ -57,7 +62,7 @@ function accountsSection(b) {
       ${split ? `<p class="small muted" style="margin-top:0">Income is split in this order: each account's planned expenses (top to bottom), then each extra fixed amount, then the rest by %.</p>` : ''}
       <ul class="list">${rows}</ul>
       ${split ? `<p class="small ${shareTotal === 100 ? 'muted' : 'warn-text'}">${shareTotal === 100 ? 'Shares of the rest total 100%.' : `&#9888; Shares of the rest total ${shareTotal}%, they need to add up to 100%.`}</p>` : ''}
-      ${anyCredit ? '' : '<p class="small muted">Switch on Credit card or loan in an account to track what you owe.</p>'}
+      ${hint ? `<p class="small muted">${hint}</p>` : ''}
       <div class="btn-row"><button class="btn" data-add="account">Add account</button></div>
     </div>`;
 }
@@ -69,9 +74,12 @@ export function renderPlan(view) {
   const catRows = (kind) =>
     L.categoriesOfKind(b, kind)
       .map(
-        (c) => `<li><button class="set-row" data-cat="${esc(c.id)}"><span class="budget-item">${emojiDot(c)}${esc(c.name)}</span><span class="amt">${
-          kind === 'expense' ? `${c.budget ? money(c.budget) : 'No limit'}${withAccount ? ` &middot; ${esc(accountName(b, c.accountId))}` : ''}` : ''
-        }</span></button></li>`,
+        (c) => {
+          // Spending: the limit and the account it is paid from; income: the account it is paid into.
+          const parts = kind === 'expense' ? [c.budget ? money(c.budget) : 'No limit'] : [];
+          if (withAccount) parts.push(esc(accountName(b, c.accountId)));
+          return `<li><button class="set-row" data-cat="${esc(c.id)}"><span class="budget-item">${emojiDot(c)}${esc(c.name)}</span><span class="amt">${parts.join(' &middot; ')}</span></button></li>`;
+        },
       )
       .join('');
 
@@ -168,10 +176,12 @@ export function backupAction(kind) {
   }
 }
 
-// v2 backup: replaces everything. v1 backup: added as a new budget, nothing is wiped.
+// v2 or v3 backup: replaces everything. v1 backup: added as a new budget, nothing is wiped.
 // With no budgets yet (the setup wizard's "Restore a backup") nothing can be lost, so no confirm.
 export async function importFile(file) {
   try {
+    // res.kind is 'v1' (one budget to add) or 'v2' for any whole-root backup, v3 included: the name
+    // means "replaces the root" (kept from the v2 app), and res.root is always upgraded to v3.
     const res = L.restoreBackup(root, JSON.parse(await file.text()));
     const hasBudgets = root.budgets.length > 0;
     if (hasBudgets && res.kind === 'v1' && !confirm(`Add this backup as a new budget '${res.budget.name}'? Your other budgets stay.`)) return;

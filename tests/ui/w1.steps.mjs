@@ -9,6 +9,8 @@
 // Mobile redesign: the cache is budget-v2.3 (network first).
 // Credit tracker and rings: the cache is budget-v2.4 with 36 files, and Home always shows the
 // "Left to spend" section (with Customise) under the hero.
+// Account balances: the cache is budget-v2.5 with 37 files, Home shows "Accounts" after Left to
+// spend, and the transaction dialog's account field ([data-account]) is shown for both types.
 import { readFileSync } from 'node:fs';
 
 const compact = (name) => JSON.stringify(JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8')));
@@ -48,7 +50,7 @@ export default [
         startDay: b.settings.startDay, split: b.settings.split, emoji: b.categories.map((c) => c.emoji).join(''), lastBackup: r.lastBackup, chip: text('#budget-name'), label: text('#period-label'), wizard: $('#wiz').open };`),
     log: 'migrated (expect names ["Household"], tx 24, v1Unchanged true, startDay 1, split true, 13 emoji, lastBackup "2026-11-30", chip "Household", label "December 2026", wizard false):',
   },
-  { js: js(`scrollTo(0, 0); return text('#view').slice(0, 420);`), log: 'home text (expect hero Left this period -R 11 349,00, Income R 0,00, Spent R 11 349,00, then Left to spend with the default rings Rent / Bond, Groceries, Medical Aid, Fuel, then the "Netflix price increase" banner and "No income logged for December 2026 yet"):', shot: '02-migrated-home' },
+  { js: js(`scrollTo(0, 0); return text('#view').slice(0, 420);`), log: 'home text (expect hero Left this period -R 11 349,00, Income R 0,00, Spent R 11 349,00, then Left to spend with the default rings Rent / Bond, Groceries, Medical Aid, Fuel, then Accounts with Move money and Credit, Debit, Savings all "Not set", then the "Netflix price increase" banner):', shot: '02-migrated-home' },
   { js: `scrollTo(0, document.body.scrollHeight)`, wait: 400, shot: '02b-migrated-home-bottom' },
 
   // 3. Activity, Insights, Plan with the migrated data.
@@ -79,8 +81,8 @@ export default [
   { js: js(`$('[data-budget="edit"]').click(); $('#split-off').click(); f.requestSubmit(); return byName('Household').settings.split;`), log: 'split saved (expect false):', wait: 400 },
   { js: js(`return [text('#view').includes('% of rest'), text('#view').includes('Shares of the rest')];`), log: 'plan shares shown (expect [false,false]):', shot: '07-plan-split-off' },
   { js: js(`go('#overview');`), wait: 400 },
-  { js: js(`return [!!$('[data-card="split"]'), [...document.querySelectorAll('#view h2')].map((h) => h.innerText)];`), log: 'home split card (expect [false,["Left to spend","Category limits"]]):', shot: '08-home-split-off' },
-  { js: js(`$('#add-tx').click(); const shown = !f.querySelector('[data-only="expense"]').hidden; $('#dlg').close(); return shown;`), log: 'paid-from shown with 3 accounts (expect true):', wait: 300 },
+  { js: js(`return [!!$('[data-card="split"]'), [...document.querySelectorAll('#view h2')].map((h) => h.innerText)];`), log: 'home split card (expect [false,["Left to spend","Accounts","Category limits"]]):', shot: '08-home-split-off' },
+  { js: js(`$('#add-tx').click(); const shown = !f.querySelector('[data-account]').hidden; $('#dlg').close(); return shown;`), log: 'paid-from shown with 3 accounts (expect true):', wait: 300 },
   { js: js(`go('#plan');`), wait: 400 },
   { js: js(`$('[data-budget="edit"]').click(); $('#split-on').click(); f.requestSubmit(); go('#overview');`), wait: 500 },
   { js: js(`return !!$('[data-card="split"]');`), log: 'home split card after on (expect true):' },
@@ -130,8 +132,8 @@ export default [
   { cdp: 'Network.emulateNetworkConditions', params: OFFLINE, workers: true, log: 'offline on (expect page {} and serviceWorkers all "ok"):' },
   { js: `location.reload()`, wait: 2500 },
   {
-    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.4').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), text('#view').slice(0, 39)]));`),
-    log: 'offline reload on #plan (expect [false,true,["budget-v2.4"],36,"Household (restored)","Budget Name Household (restored) Colour"]):',
+    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.5').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), text('#view').slice(0, 39)]));`),
+    log: 'offline reload on #plan (expect [false,true,["budget-v2.5"],37,"Household (restored)","Budget Name Household (restored) Colour"]):',
     shot: '14-offline-home',
   },
   { js: js(`go('#transactions');`), wait: 500 },

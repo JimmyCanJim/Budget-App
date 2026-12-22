@@ -4,58 +4,71 @@ import * as L from '../logic.js';
 
 const TODAY = '2026-12-22';
 
-// A Household budget whose "Credit" account tracks a debt from 1 Dec (R10 000 owed at the end of that day).
-function cardBudget(credit = {}) {
+// A Household budget whose "Credit" account is a card with R10 000 owed at the end of 1 Dec
+// (opening balance -R10 000). owed(x) = what is owed on the card on x, i.e. minus its balance.
+function cardBudget({ owed = 1000000, ...credit } = {}) {
   const b = L.createBudget({ name: 'Test', today: '2026-12-01' });
   const acc = (name) => b.accounts.find((a) => a.name === name);
   const cat = (name) => b.categories.find((c) => c.name === name);
   const card = acc('Credit');
-  card.credit = { openingBalance: 1000000, openingDate: '2026-12-01', limit: 2000000, rateBps: 2075, payment: 150000, ...credit };
+  card.opening = { balance: 0 - owed, date: '2026-12-01' };
+  card.credit = { limit: 2000000, rateBps: 2075, payment: 150000, ...credit };
   let n = 0;
   const tx = (date, type, amount, extra = {}) =>
     b.transactions.push({ id: `t${++n}`, date, type, amount, categoryId: null, accountId: card.id, goalId: null, note: '', ...extra });
-  return { b, card, acc, cat, tx };
+  // Paying the card moves money to it; a draw moves money off it.
+  const pay = (date, amount, from = null) => tx(date, 'move', amount, { accountId: null, fromAccountId: from, toAccountId: card.id });
+  const draw = (date, amount, to = null) => tx(date, 'move', amount, { accountId: null, fromAccountId: card.id, toAccountId: to });
+  const owedOn = (day) => L.creditSummary(b, card, day).balance;
+  return { b, card, acc, cat, tx, pay, draw, owedOn };
 }
 
-test('isCredit and creditAccounts follow account.credit', () => {
-  const { b, card, acc } = cardBudget();
-  assert.equal(L.isCredit(card), true);
-  assert.equal(L.isCredit(acc('Debit')), false);
-  assert.equal(L.isCredit(null), false);
-  assert.deepEqual(L.creditAccounts(b).map((a) => a.name), ['Credit']);
-});
-
-test('creditBalance adds card spending and draws, subtracts payments, ignores other types and accounts', () => {
-  const { b, card, acc, cat, tx } = cardBudget();
+test('what is owed: card spending and draws add, payments subtract, other types and accounts are ignored', () => {
+  const { b, card, acc, cat, tx, pay, draw, owedOn } = cardBudget();
   tx('2026-12-05', 'expense', 20000, { categoryId: cat('Groceries').id });
-  tx('2026-12-06', 'draw', 50000, { transferAccountId: acc('Debit').id });
-  tx('2026-12-07', 'pay', 150000, { transferAccountId: acc('Debit').id });
-  tx('2026-12-08', 'income', 99999, { categoryId: cat('Salary').id });
-  tx('2026-12-09', 'save', 7777, { goalId: 'g' });
-  tx('2026-12-09', 'withdraw', 3333, { goalId: 'g' });
+  draw('2026-12-06', 50000, acc('Debit').id);
+  pay('2026-12-07', 150000, acc('Debit').id);
+  tx('2026-12-08', 'income', 99999, { categoryId: cat('Salary').id, accountId: acc('Debit').id });
+  tx('2026-12-09', 'save', 7777, { accountId: null, goalId: 'g' });
+  tx('2026-12-09', 'withdraw', 3333, { accountId: null, goalId: 'g' });
   tx('2026-12-10', 'expense', 55555, { categoryId: cat('Fuel').id, accountId: acc('Debit').id });
-  assert.equal(L.creditBalance(b, card, TODAY), 1000000 + 20000 + 50000 - 150000);
+  pay('2026-12-11', 12345, acc('Savings').id);
+  tx('2026-12-11', 'move', 4444, { accountId: null, fromAccountId: acc('Debit').id, toAccountId: acc('Savings').id });
+  assert.equal(owedOn(TODAY), 1000000 + 20000 + 50000 - 150000 - 12345);
+  assert.equal(owedOn(TODAY), -L.accountBalance(b, card, TODAY), 'owed = minus the balance');
 });
 
-test('creditBalance ignores entries dated on or before the opening date (restored history) and after today', () => {
-  const { b, card, tx } = cardBudget();
+test('what is owed ignores entries dated on or before the opening date (restored history) and after today', () => {
+  const { tx, pay, owedOn } = cardBudget();
   tx('2026-11-30', 'expense', 11111);
   tx('2026-12-01', 'expense', 22222);
-  tx('2026-12-01', 'pay', 33333);
+  pay('2026-12-01', 33333);
   tx('2026-12-23', 'expense', 44444);
-  assert.equal(L.creditBalance(b, card, TODAY), 1000000, 'only the opening balance counts');
-  assert.equal(L.creditBalance(b, card, '2026-12-23'), 1000000 + 44444, 'a future entry counts from its date');
+  assert.equal(owedOn(TODAY), 1000000, 'only the opening balance counts');
+  assert.equal(owedOn('2026-12-23'), 1000000 + 44444, 'a future entry counts from its date');
 });
 
-test('creditBalance can go below zero (overpaid)', () => {
-  const { b, card, tx } = cardBudget({ openingBalance: 10000 });
-  tx('2026-12-02', 'pay', 25000);
-  assert.equal(L.creditBalance(b, card, TODAY), -15000);
+test('what is owed can go below zero (overpaid)', () => {
+  const { pay, owedOn } = cardBudget({ owed: 10000 });
+  pay('2026-12-02', 25000);
+  assert.equal(owedOn(TODAY), -15000);
+});
+
+test('income paid into the card lowers what is owed (one rule for every account)', () => {
+  const { cat, tx, owedOn } = cardBudget();
+  tx('2026-12-02', 'income', 30000, { categoryId: cat('Other Income').id });
+  assert.equal(owedOn(TODAY), 970000);
+});
+
+test('creditSummary is null while the balance owed is not set', () => {
+  const { b, card } = cardBudget();
+  card.opening = null;
+  assert.equal(L.creditSummary(b, card, TODAY), null);
 });
 
 test('creditSummary: available credit and the 90 % / over status against the limit', () => {
-  const at = (openingBalance) => {
-    const { b, card } = cardBudget({ openingBalance, limit: 100000 });
+  const at = (owed) => {
+    const { b, card } = cardBudget({ owed, limit: 100000 });
     return L.creditSummary(b, card, TODAY);
   };
   assert.deepEqual([at(89000).available, at(89000).status], [11000, 'ok']);
@@ -68,24 +81,25 @@ test('creditSummary: available credit and the 90 % / over status against the lim
 });
 
 test('creditSummary: paid off since tracking started, clamped progress', () => {
-  const { b, card, tx } = cardBudget({ openingBalance: 100000 });
-  tx('2026-12-02', 'pay', 25000);
+  const { b, card, tx, pay } = cardBudget({ owed: 100000 });
+  pay('2026-12-02', 25000);
   let s = L.creditSummary(b, card, TODAY);
   assert.deepEqual([s.balance, s.paidOff, s.progress], [75000, 25000, 0.25]);
-  tx('2026-12-03', 'pay', 100000);
+  assert.deepEqual([s.openingOwed, s.openingDate], [100000, '2026-12-01']);
+  pay('2026-12-03', 100000);
   s = L.creditSummary(b, card, TODAY);
   assert.deepEqual([s.balance, s.paidOff, s.progress], [-25000, 125000, 1], 'overpaid: progress stops at 100 %');
   tx('2026-12-04', 'expense', 200000);
   s = L.creditSummary(b, card, TODAY);
   assert.deepEqual([s.balance, s.paidOff, s.progress], [175000, -75000, 0], 'more owed than at the start');
-  const zero = cardBudget({ openingBalance: 0 });
+  const zero = cardBudget({ owed: 0 });
   zero.tx('2026-12-02', 'expense', 5000);
   s = L.creditSummary(zero.b, zero.card, TODAY);
   assert.deepEqual([s.balance, s.paidOff, s.progress], [5000, -5000, null], 'nothing owed at the start: no progress');
 });
 
 test('creditSummary carries the payoff estimate for today\'s balance', () => {
-  const { b, card } = cardBudget({ openingBalance: 100000, rateBps: 1200, payment: 50000 });
+  const { b, card } = cardBudget({ owed: 100000, rateBps: 1200, payment: 50000 });
   const s = L.creditSummary(b, card, TODAY);
   assert.deepEqual(s.estimate, { state: 'ok', months: 3, totalInterest: 1525, payoffMonth: '2027-03' });
 });

@@ -122,8 +122,8 @@ export const emojiDot = (c, extra = '') =>
 export const accountName = (b, id) => L.accountById(b, id)?.name ?? 'No account';
 export const categoryName = (b, id) => L.categoryById(b, id)?.name ?? 'Uncategorised';
 
-// "Paid from" only matters with the income split on, or when there is more than one account.
+// "Paid from" / "Paid into" only matter with the income split on, or when there is more than one account.
 export const showsAccount = (b) => b.settings.split || b.accounts.length > 1;
 
-// Period label for the open budget, e.g. "December 2026" or "25 Dec – 24 Jan".
-export const periodName = (b, key) => L.periodLabel(key, b.settings.startDay);
+// Period label for the open budget (one-off starts included), e.g. "December 2026" or "25 Dec – 24 Jan".
+export const periodName = (b, key) => L.budgetPeriodLabel(b, key);

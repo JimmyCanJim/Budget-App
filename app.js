@@ -5,7 +5,7 @@ import { budget, viewPeriod, setViewPeriod, save, refreshAuto, setRenderer } fro
 import { installTheme, applyAccent } from './ui/theme.js';
 import { dialogOpen } from './ui/dialog.js';
 import { loadNotice, loadAction } from './ui/notice.js';
-import { openTransaction, openAccount, openCardMove, openRingsCustomise, openCategory, openRecurring, openReminder, reminderCalendar, openBudgetSettings } from './ui/forms.js';
+import { openTransaction, openAccount, openMove, openPeriodStart, openRingsCustomise, openCategory, openRecurring, openReminder, reminderCalendar, openBudgetSettings } from './ui/forms.js';
 import { openSwitcher } from './ui/switcher.js';
 import { syncWizard } from './ui/wizard.js';
 import { renderHome } from './ui/views/home.js';
@@ -31,10 +31,13 @@ function render() {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  const label = $('#period-label');
   if (!b) {
     // No budgets yet: the setup wizard covers the app.
     $('#budget-name').textContent = 'Budget';
-    $('#period-label').textContent = '';
+    label.textContent = '';
+    label.disabled = true;
+    label.removeAttribute('aria-label');
     $('#add-tx').hidden = true;
     view.innerHTML = '';
     return;
@@ -42,7 +45,11 @@ function render() {
   const periodTab = tab !== 'plan';
   $('#budget-name').textContent = b.name;
   $('#switcher-btn').setAttribute('aria-label', `Budget: ${b.name}. Switch budget`);
-  $('#period-label').textContent = periodTab ? periodName(b, viewPeriod) : 'Plan';
+  // On the period tabs the title is a button: tap it to move this period's start (payday early or late).
+  label.textContent = periodTab ? periodName(b, viewPeriod) : 'Plan';
+  label.disabled = !periodTab;
+  if (periodTab) label.setAttribute('aria-label', `Period ${label.textContent}. Change when it starts`);
+  else label.removeAttribute('aria-label');
   $('#prev-period').style.visibility = periodTab ? 'visible' : 'hidden';
   $('#next-period').style.visibility = periodTab ? 'visible' : 'hidden';
   $('#add-tx').hidden = !(tab === 'overview' || tab === 'transactions');
@@ -95,13 +102,12 @@ view.addEventListener('click', (e) => {
   }
   if (d.tx) {
     const tx = b.transactions.find((x) => x.id === d.tx);
-    // Goal money (save/withdraw) gets its own screens later; card payments and draws have their own dialog.
+    // Goal money (save/withdraw) gets its own screens later; moves have their own dialog.
     if (tx && (tx.type === 'income' || tx.type === 'expense')) openTransaction(tx);
-    else if (tx && (tx.type === 'pay' || tx.type === 'draw')) openCardMove(tx);
+    else if (tx?.type === 'move') openMove(tx);
     return;
   }
-  if (d.pay) return openCardMove(null, { type: 'pay', accountId: d.pay });
-  if (d.draw) return openCardMove(null, { type: 'draw', accountId: d.draw });
+  if (d.move === 'new') return openMove(null);
   if (d.customise === 'rings') return openRingsCustomise();
   if (d.acc) return openAccount(L.accountById(b, d.acc));
   if (d.cat) return openCategory(L.categoryById(b, d.cat));
@@ -155,6 +161,9 @@ $('#prev-period').onclick = () => {
 $('#next-period').onclick = () => {
   setViewPeriod(L.addMonths(viewPeriod, 1));
   render();
+};
+$('#period-label').onclick = () => {
+  if (budget() && tab !== 'plan') openPeriodStart();
 };
 $('#switcher-btn').onclick = openSwitcher;
 $('#add-tx').onclick = () => openTransaction(null);

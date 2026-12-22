@@ -85,7 +85,7 @@ test('createBudget takes the wizard choices over the template defaults', () => {
     today: TODAY,
   });
   assert.equal(b.name, 'Home');
-  assert.deepEqual(b.settings, { accent: 'rose', startDay: 25, split: false, rule, rings: null });
+  assert.deepEqual(b.settings, { accent: 'rose', startDay: 25, split: false, rule, rings: null, periodStarts: {} });
   assert.deepEqual(accountsOf(b), [['Cheque', 60, 0], ['Savings', 40, 0]]);
   assert.ok(!('expense' in b.accounts[0]), 'the expense marker is not stored');
   assert.ok(L.categoriesOfKind(b, 'expense').every((c) => c.accountId === b.accounts[0].id), 'expenses paid from the marked account');

@@ -1,5 +1,5 @@
-// Home (#overview): the period hero, Left to spend rings, what you owe, reminders, income split,
-// category budgets.
+// Home (#overview): the period hero, Left to spend rings, account balances, what you owe,
+// reminders, income split, category budgets.
 import * as L from '../../logic.js';
 import { esc, money, moneyParts, emojiDot, relDays, shortDate, dayMonth, periodName } from '../dom.js';
 import { budget, viewPeriod } from '../store.js';
@@ -13,12 +13,7 @@ const rands = (cents) => moneyParts(cents)[0];
 function ringTile(r) {
   const over = r.status === 'over';
   const warn = over || r.status === 'near';
-  const aria =
-    r.limit === 0
-      ? `${r.name}: ${money(r.spent)} spent, nothing assigned`
-      : over
-        ? `${r.name}: ${money(-r.left)} over the ${money(r.limit)} limit`
-        : `${r.name}: ${money(r.left)} left of ${money(r.limit)}`;
+  const aria = over ? `${r.name}: ${money(-r.left)} over the ${money(r.limit)} limit` : `${r.name}: ${money(r.left)} left of ${money(r.limit)}`;
   const amount = rands(over ? -r.left : r.left);
   const dash = Math.round(r.pct * 1000) / 10;
   const fill = dash > 0 ? `<circle class="ring-fill" cx="50" cy="50" r="42" pathLength="100" stroke-dasharray="${dash} 100" transform="rotate(-90 50 50)"/>` : '';
@@ -27,8 +22,8 @@ function ringTile(r) {
         <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/>${fill}</svg>
         <div class="ring-centre"><span class="ring-amt" style="--len:${amount.length}">${esc(amount)}</span><span class="ring-sub">${over ? 'over' : 'left'}</span></div>
       </div>
-      <div class="ring-name">${r.kind === 'category' ? emojiDot(r, 'sm') : ''}<span>${esc(r.name)}</span></div>
-      <div class="ring-limit">${warn ? '&#9888; ' : ''}${r.limit > 0 ? `of ${esc(rands(r.limit))}` : 'Nothing assigned'}</div>
+      <div class="ring-name">${emojiDot(r, 'sm')}<span>${esc(r.name)}</span></div>
+      <div class="ring-limit">${warn ? '&#9888; ' : ''}of ${esc(rands(r.limit))}</div>
     </li>`;
 }
 
@@ -38,8 +33,8 @@ function ringsSection(b, key) {
   let body;
   if (items.length) body = `<ul class="rings">${items.map(ringTile).join('')}</ul>`;
   else {
-    const canPick = L.ringChoices(b, key).some((c) => !c.disabled);
-    const msg = canPick ? 'Nothing tracked here yet. Tap Customise to pick categories or accounts.' : 'Set limits in Plan to track them here.';
+    const canPick = L.ringChoices(b).some((c) => !c.disabled);
+    const msg = canPick ? 'Nothing tracked here yet. Tap Customise to pick categories.' : 'Set limits in Plan to track them here.';
     body = `<div class="card"><p class="small muted rings-empty">${msg}</p></div>`;
   }
   return `<div class="section-head"><h2>Left to spend</h2><button class="btn link" data-customise="rings">Customise</button></div>${body}`;
@@ -58,10 +53,13 @@ function payoffLine(s) {
       <p class="debt-line small muted">${esc(assume)}</p>`;
 }
 
-// One credit account today: what is owed, the limit, what has been paid off since tracking
-// started, and when it is paid off at the planned payment.
+// One credit account today: what is owed, the limit, what has been paid off since its balance
+// date, and when it is paid off at the planned payment.
 function debtCard(b, acc, today) {
   const s = L.creditSummary(b, acc, today);
+  const top = `<div class="debt-top"><strong class="debt-name">${esc(acc.name)}</strong><span class="badge">Today</span></div>`;
+  // Only reachable with hand-edited data: the account dialog requires a balance for a card.
+  if (!s) return `<div class="card debt-card" data-debt="${esc(acc.id)}">${top}<p class="debt-line muted">Set the balance owed in Plan &rarr; Accounts.</p></div>`;
   const inCredit = s.balance < 0;
   const [whole, cents] = moneyParts(Math.abs(s.balance));
   let limit = '';
@@ -77,20 +75,47 @@ function debtCard(b, acc, today) {
     const pct = Math.floor(s.progress * 100);
     paid = `<div class="debt-paid">
         <div class="row-top"><span>Paid off since ${esc(since)}</span><span class="amt">${money(s.paidOff)} &middot; ${pct}%</span></div>
-        <div class="track" role="img" aria-label="Paid off ${pct}% of ${esc(money(s.openingBalance))} since ${esc(since)}"><div class="fill" style="width:${pct}%"></div></div>
+        <div class="track" role="img" aria-label="Paid off ${pct}% of ${esc(money(s.openingOwed))} since ${esc(since)}"><div class="fill" style="width:${pct}%"></div></div>
       </div>`;
   }
   return `<div class="card debt-card" data-debt="${esc(acc.id)}">
-      <div class="debt-top"><strong class="debt-name">${esc(acc.name)}</strong><span class="badge">Today</span></div>
+      ${top}
       <div class="debt-figure"><p class="debt-amount">${whole}<span class="debt-cents">${cents}</span></p>${inCredit ? '<span class="debt-incredit">in credit</span>' : ''}</div>
       ${limit}
       ${paid}
       ${payoffLine(s)}
-      <div class="btn-row">
-        <button class="btn primary" data-pay="${esc(acc.id)}" aria-label="Pay ${esc(acc.name)}">Pay</button>
-        <button class="btn" data-draw="${esc(acc.id)}" aria-label="Draw money from ${esc(acc.name)}">Draw</button>
-      </div>
     </div>`;
+}
+
+// One account's balance today: a card shows what is owed (or in credit); no balance set shows "Not set".
+function accountAmount({ balance, isCredit }) {
+  if (balance === null) return '<span class="amt acc-unset">Not set</span>';
+  if (isCredit) return balance > 0 ? `<span class="amt acc-good">${money(balance)} in credit</span>` : `<span class="amt">${money(0 - balance)} owed</span>`;
+  return `<span class="amt${balance < 0 ? ' acc-neg' : ''}">${money(balance)}</span>`;
+}
+
+// Every account's real balance today (whatever period is on screen), and what is available: money in
+// the accounts that are not cards, with the cards shown as owed. Always shown: Move money starts here.
+function accountsSection(b, today) {
+  const o = L.accountsOverview(b, today);
+  const rows = o.rows
+    .map(
+      (r) => `<li><button class="set-row acc-bal" data-acc="${esc(r.account.id)}">
+        <span class="acc-name"><span class="acc-title">${esc(r.account.name)}</span>${r.isCredit ? '<span class="small muted">Credit card</span>' : ''}</span>
+        ${accountAmount(r)}
+      </button></li>`,
+    )
+    .join('');
+  const totals = [];
+  // Totals only once an account that is not a card has a balance: before that nothing is known to
+  // be available, so the card shows what is owed and the hint.
+  if (o.anyNonCreditSet) {
+    totals.push(`<div class="row-top acc-total-row"><span>Available today</span><span class="amt${o.available < 0 ? ' acc-neg' : ''}">${money(o.available)}</span></div>`);
+    if (o.anyCreditSet) totals.push(`<div class="row-top acc-total-row acc-net"><span>After cards</span><span class="amt">${money(o.net)}</span></div>`);
+  }
+  if (o.unset > 0) totals.push(`<p class="small muted acc-hint">Tap an account to set its balance. Accounts without one aren't counted.</p>`);
+  return `<div class="section-head"><h2>Accounts</h2><button class="btn link" data-move="new">Move money</button></div>
+    <div class="card" data-card="accounts"><ul class="list">${rows}</ul><div class="acc-total">${totals.join('')}</div></div>`;
 }
 
 // What you owe on every credit account, today (whatever period is on screen).
@@ -163,7 +188,7 @@ function hero(b, sum) {
   const left = sum.income - sum.expense;
   const [rands, cents] = moneyParts(left);
   const today = L.todayISO();
-  const range = L.periodRange(viewPeriod, b.settings.startDay);
+  const range = L.budgetPeriodRange(b, viewPeriod);
   const current = today >= range.start && today <= range.end;
   const days = current ? L.daysLeft(today, range) : 0;
   const when = current ? (days === 1 ? 'Last day of this period' : `${days} days left`) : '';
@@ -203,10 +228,12 @@ export function renderHome(view) {
     ? `<ul class="list">${limitRows.map(categoryRow).join('')}</ul>`
     : `<p class="empty">No limits set yet. Set them in Plan &rarr; Expense categories.</p>`;
 
+  const today = L.todayISO();
   view.innerHTML = `
     ${hero(b, sum)}
     ${ringsSection(b, viewPeriod)}
-    ${debtSection(b, L.todayISO())}
+    ${accountsSection(b, today)}
+    ${debtSection(b, today)}
     ${reminderBanners(b)}
     ${splitCard(b, viewPeriod)}
     <h2>Category limits</h2>

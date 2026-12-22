@@ -160,6 +160,26 @@ body[data-tab="overview"] .topbar { padding-bottom: 0; border-radius: 0; }
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+/* The period title is a button on Home, Activity and Insights: it opens "Period start". */
+.period-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.period-btn::after { content: '\25BE'; flex: none; font-size: var(--fs-xs); font-weight: 400; color: var(--hero-muted); }
+.period-btn:active { background: var(--hero-tile); }
+.period-btn:disabled { cursor: default; }
+.period-btn:disabled::after { content: none; }
 
 .icon-btn {
   flex: none;
@@ -401,7 +421,20 @@ main > .hero::after { top: auto; bottom: -130px; }
 .debt-paid { margin: 6px 0 2px; font-size: var(--fs-sm); }
 .debt-paid .row-top { font-size: var(--fs-sm); }
 .debt-paid .track { margin: 8px 0 0; }
-.debt-card .btn-row { margin-top: 12px; }
+
+/* ---------- Accounts: every account's real balance today ---------- */
+
+.acc-name { display: flex; flex-direction: column; min-width: 0; }
+.acc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-bal .amt { color: var(--text); font-weight: 700; white-space: nowrap; }
+.acc-bal .amt.acc-unset { color: var(--text-2); font-weight: 600; }
+.amt.acc-neg { color: var(--critical-text); }
+.amt.acc-good { color: var(--good-text); }
+/* What is available today under the list (and the net after cards). */
+.acc-total { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.acc-total-row { font-weight: 700; font-variant-numeric: tabular-nums; }
+.acc-total-row.acc-net, .acc-total-row.acc-net .amt { font-weight: 600; color: var(--text-2); }
+.acc-hint { margin: 0; }
 
 /* ---------- Transactions ---------- */
 
@@ -1019,6 +1052,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .note.bad, .warn-text { color: var(--critical-text); font-weight: 600; }
 .notice { margin-bottom: 12px; border-color: var(--critical-text); }
 .notice .note { margin: 0; }
+.notice.found { border-color: var(--accent); }
+.notice.found .note { color: var(--text); }
 
 /* ---------- Wider screens (tablet, desktop): the phone layout is the target ---------- */
 

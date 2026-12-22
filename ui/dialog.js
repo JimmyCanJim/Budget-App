@@ -12,13 +12,14 @@ function show(sheet) {
   dlg.showModal();
 }
 
-// opts: { title, body, saveLabel, onSave(form) -> string|{field,msg}|void, onDelete?, deleteLabel?, onReady?(form) }
+// opts: { title, body, saveLabel, onSave(form) -> string|{field,msg}|void, onDelete?, deleteLabel?, deleteClass?, onReady?(form) }
+// deleteClass: the classes of the delete-slot button (default "btn danger"; e.g. "btn" for a reset).
 export function openDialog(opts) {
   dlgForm.innerHTML = `
     <h3>${esc(opts.title)}</h3>
     ${opts.body}
     <div class="dlg-actions">
-      ${opts.onDelete ? `<button type="button" class="btn danger" data-act="delete">${opts.deleteLabel || 'Delete'}</button><span class="spacer"></span>` : ''}
+      ${opts.onDelete ? `<button type="button" class="${opts.deleteClass || 'btn danger'}" data-act="delete">${esc(opts.deleteLabel || 'Delete')}</button><span class="spacer"></span>` : ''}
       <button type="button" class="btn" data-act="cancel">Cancel</button>
       <button type="submit" class="btn primary">${opts.saveLabel || 'Save'}</button>
     </div>`;

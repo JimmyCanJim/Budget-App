@@ -99,7 +99,7 @@ test('toCSV fills the Goal column with the goal name', () => {
   const { b } = budget();
   b.goals.push({ id: 'g', name: 'Holiday' });
   b.transactions.push({ id: '1', date: '2026-12-01', type: 'save', amount: 5000, categoryId: null, accountId: null, goalId: 'g', note: '' });
-  assert.equal(L.toCSV(b), 'Date,Type,Category,Account,Amount,Note,Goal,Other account\r\n2026-12-01,save,,,50.00,,Holiday,\r\n');
+  assert.equal(L.toCSV(b), 'Date,Type,Category,Account,Amount,Note,Goal,To account\r\n2026-12-01,save,,,50.00,,Holiday,\r\n');
 });
 
 test('budgetSlug makes a safe file name part', () => {
@@ -115,30 +115,37 @@ test('ruleName matches the saving-rule presets by value', () => {
   assert.equal(L.ruleName({ need: 60, want: 20, saving: 20, combined: false }), 'Custom');
 });
 
-// ---------- Card payments and draws, credit accounts ----------
+// ---------- Moves, credit accounts, deleting accounts ----------
 
-const CARD = { openingBalance: 500000, openingDate: '2026-12-01', limit: 2000000, rateBps: 2075, payment: 150000 };
+const OPENING = { balance: -500000, date: '2026-12-01' };
+const CREDIT = { limit: 2000000, rateBps: 2075, payment: 150000 };
 
-// A budget with a salary and a groceries expense, and the same budget plus card moves on the Credit account.
-function withCardMoves() {
+// A budget with a salary and a groceries expense, and the same budget plus moves between Debit and
+// the Credit card (a payment to the card and a draw off it) and from Savings to nowhere tracked.
+function withMoves() {
   const { b, cat, acc } = budget();
   b.settings.split = true;
   cat('Groceries').budget = 400000;
   b.transactions.push(
-    { id: 's', date: '2026-12-02', type: 'income', amount: 2000000, categoryId: cat('Salary').id, accountId: null, goalId: null, note: '' },
+    { id: 's', date: '2026-12-02', type: 'income', amount: 2000000, categoryId: cat('Salary').id, accountId: acc('Debit').id, goalId: null, note: '' },
     { id: 'g', date: '2026-12-03', type: 'expense', amount: 120000, categoryId: cat('Groceries').id, accountId: acc('Debit').id, goalId: null, note: '' },
   );
   const plain = structuredClone(b);
-  acc('Credit').credit = { ...CARD };
+  acc('Credit').opening = { ...OPENING };
+  acc('Credit').credit = { ...CREDIT };
+  acc('Debit').opening = { balance: 1000000, date: '2026-12-01' };
+  const move = (id, date, amount, from, to, note = '') => ({ id, date, type: 'move', amount, fromAccountId: from, toAccountId: to, categoryId: null, accountId: null, goalId: null, note });
   b.transactions.push(
-    { id: 'p', date: '2026-12-10', type: 'pay', amount: 150000, accountId: acc('Credit').id, transferAccountId: acc('Debit').id, categoryId: null, goalId: null, note: '' },
-    { id: 'd', date: '2026-12-12', type: 'draw', amount: 80000, accountId: acc('Credit').id, transferAccountId: acc('Debit').id, categoryId: null, goalId: null, note: '' },
+    move('p', '2026-12-10', 150000, acc('Debit').id, acc('Credit').id),
+    move('d', '2026-12-12', 80000, acc('Credit').id, acc('Debit').id),
+    move('c', '2026-12-13', 5000, null, acc('Credit').id, 'Cashback'),
+    move('x', '2026-12-14', 9000, acc('Savings').id, null),
   );
   return { b, plain, cat, acc };
 }
 
-test('periodSummary, history and allocate ignore card payments and draws', () => {
-  const { b, plain } = withCardMoves();
+test('periodSummary, history and allocate ignore moves', () => {
+  const { b, plain } = withMoves();
   assert.deepEqual(L.periodSummary(b, '2026-12'), L.periodSummary(plain, '2026-12'));
   assert.deepEqual(L.history(b, '2026-12', 3), L.history(plain, '2026-12', 3));
   const rows = (x) => L.allocate(x, '2026-12').rows.map((r) => [r.account.name, r.allocated, r.spent, r.left]);
@@ -147,74 +154,133 @@ test('periodSummary, history and allocate ignore card payments and draws', () =>
   assert.equal(L.periodSummary(b, '2026-12').expense, 120000);
 });
 
+test('income accounts do not change budget totals or the split', () => {
+  const { b, plain, acc } = withMoves();
+  b.transactions.find((t) => t.id === 's').accountId = acc('Savings').id;
+  assert.deepEqual(L.periodSummary(b, '2026-12'), L.periodSummary(plain, '2026-12'));
+  const rows = (x) => L.allocate(x, '2026-12').rows.map((r) => [r.account.name, r.allocated, r.spent]);
+  assert.deepEqual(rows(b), rows(plain));
+});
+
 test('accountFallback prefers the first remaining account that is not a credit account', () => {
   const { b, acc } = budget();
   assert.equal(L.accountFallback(b, acc('Debit').id).name, 'Credit', 'no credit accounts: the first remaining');
-  acc('Credit').credit = { ...CARD };
+  acc('Credit').credit = { ...CREDIT };
   assert.equal(L.accountFallback(b, acc('Debit').id).name, 'Savings');
-  acc('Savings').credit = { ...CARD };
+  acc('Savings').credit = { ...CREDIT };
   assert.equal(L.accountFallback(b, acc('Debit').id).name, 'Credit', 'only credit accounts left: the first remaining');
 });
 
-test('deleteAccount moves expenses to a non-credit account, never onto a card', () => {
+test('deleteAccount moves expenses and income to a non-credit account, never onto a card', () => {
   const { b, cat, acc } = budget();
-  acc('Credit').credit = { ...CARD };
-  cat('Fuel').accountId = acc('Debit').id;
-  b.transactions.push({ id: 'f', date: '2026-12-05', type: 'expense', amount: 100, categoryId: cat('Fuel').id, accountId: acc('Debit').id, goalId: null, note: '' });
-  const res = L.deleteAccount(b, acc('Debit').id);
-  assert.deepEqual([res.ok, res.movedTo.name, res.removedMoves], [true, 'Savings', 0]);
-  assert.equal(b.transactions[0].accountId, acc('Savings').id);
-  assert.equal(cat('Fuel').accountId, acc('Savings').id);
-});
-
-test('deleting a credit account removes its payments and draws; deleting the other side keeps them as not tracked', () => {
-  let { b, acc } = withCardMoves();
-  const card = acc('Credit');
-  const res = L.deleteAccount(b, card.id);
-  assert.deepEqual([res.ok, res.movedTo.name, res.removedMoves], [true, 'Debit', 2]);
-  assert.deepEqual(b.transactions.map((t) => t.id), ['s', 'g']);
-
-  ({ b, acc } = withCardMoves());
-  const debit = acc('Debit');
-  assert.equal(L.deleteAccount(b, debit.id).removedMoves, 0);
-  assert.deepEqual(
-    b.transactions.filter((t) => t.type === 'pay' || t.type === 'draw').map((t) => [t.id, t.accountId, t.transferAccountId]),
-    [
-      ['p', acc('Credit').id, null],
-      ['d', acc('Credit').id, null],
-    ],
+  acc('Credit').credit = { ...CREDIT };
+  b.transactions.push(
+    { id: 'f', date: '2026-12-05', type: 'expense', amount: 100, categoryId: cat('Fuel').id, accountId: acc('Debit').id, goalId: null, note: '' },
+    { id: 'i', date: '2026-12-06', type: 'income', amount: 500, categoryId: cat('Salary').id, accountId: acc('Debit').id, goalId: null, note: '' },
   );
+  b.recurring.push({ id: 'r', type: 'income', amount: 500, categoryId: cat('Salary').id, accountId: acc('Debit').id, note: 'Salary', day: 25, startMonth: '2026-12', generated: [], subscription: false, reviewedOn: null });
+  const res = L.deleteAccount(b, acc('Debit').id);
+  assert.deepEqual([res.ok, res.movedTo.name, res.removedMoves, res.nulledMoves], [true, 'Savings', 0, 0]);
+  assert.deepEqual(b.transactions.map((t) => t.accountId), [acc('Savings').id, acc('Savings').id]);
+  assert.equal(cat('Fuel').accountId, acc('Savings').id);
+  assert.equal(cat('Salary').accountId, acc('Savings').id, 'income categories follow too');
+  assert.equal(b.recurring[0].accountId, acc('Savings').id);
 });
 
-test('deleting an account or a category drops its Left to spend picks', () => {
+test('deleting an account: its side of a move becomes not tracked, moves with no account left are removed, the other side keeps its balance', () => {
+  let { b, acc } = withMoves();
+  const debitBefore = L.accountBalance(b, acc('Debit'), '2026-12-22');
+  const card = acc('Credit');
+  let res = L.deleteAccount(b, card.id);
+  assert.deepEqual([res.ok, res.movedTo.name, res.removedMoves, res.nulledMoves], [true, 'Debit', 1, 2]);
+  assert.deepEqual(
+    b.transactions.filter((t) => t.type === 'move').map((t) => [t.id, t.fromAccountId, t.toAccountId]),
+    [
+      ['p', acc('Debit').id, null],
+      ['d', null, acc('Debit').id],
+      ['x', acc('Savings').id, null],
+    ],
+    'the cashback move (not tracked -> card) is removed',
+  );
+  assert.equal(L.accountBalance(b, acc('Debit'), '2026-12-22'), debitBefore, "Debit's balance is unchanged");
+
+  ({ b, acc } = withMoves());
+  const cardBefore = L.creditSummary(b, acc('Credit'), '2026-12-22').balance;
+  res = L.deleteAccount(b, acc('Debit').id);
+  assert.deepEqual([res.removedMoves, res.nulledMoves, res.movedTo.name], [0, 2, 'Savings']);
+  assert.deepEqual(
+    b.transactions.filter((t) => t.type === 'move').map((t) => [t.id, t.fromAccountId, t.toAccountId, t.accountId]),
+    [
+      ['p', null, acc('Credit').id, null],
+      ['d', acc('Credit').id, null, null],
+      ['c', null, acc('Credit').id, null],
+      ['x', acc('Savings').id, null, null],
+    ],
+    'moves never take the fallback account',
+  );
+  assert.equal(L.creditSummary(b, acc('Credit'), '2026-12-22').balance, cardBefore, 'what is owed is unchanged');
+});
+
+test('deleting a category drops its Left to spend pick; deleting an account leaves the picks alone', () => {
   const { b, cat, acc } = budget();
   b.settings.rings = [
     { kind: 'category', id: cat('Fuel').id },
-    { kind: 'account', id: acc('Debit').id },
     { kind: 'category', id: cat('Groceries').id },
-    { kind: 'account', id: acc('Savings').id },
   ];
   L.deleteAccount(b, acc('Debit').id);
   L.deleteCategory(b, cat('Fuel').id);
-  assert.deepEqual(b.settings.rings, [
-    { kind: 'category', id: cat('Groceries').id },
-    { kind: 'account', id: acc('Savings').id },
-  ]);
+  assert.deepEqual(b.settings.rings, [{ kind: 'category', id: cat('Groceries').id }]);
   b.settings.rings = null;
   L.deleteCategory(b, cat('Groceries').id);
   assert.equal(b.settings.rings, null, 'never customised stays null');
 });
 
-test('toCSV shows card payments and draws with the card in Account and the other side in Other account', () => {
-  const { b, acc } = withCardMoves();
-  b.transactions.push({ id: 'q', date: '2026-12-13', type: 'pay', amount: 5000, accountId: acc('Credit').id, transferAccountId: null, categoryId: null, goalId: null, note: 'Cashback' });
+// ---------- One-off period starts ----------
+
+test('a one-off period start regroups txInPeriod, history, plannedForCategory and allocate', () => {
+  const { b, cat, acc } = budget({ startDay: 25 });
+  const tx = (id, date, type, amount, catName) => ({ id, date, type, amount, categoryId: cat(catName).id, accountId: acc('Debit').id, goalId: null, note: '' });
+  b.transactions.push(
+    tx('nov', '2026-11-25', 'income', 1000000, 'Salary'),
+    tx('e1', '2026-12-17', 'expense', 100, 'Fuel'),
+    tx('dec', '2026-12-18', 'income', 2000000, 'Salary'),
+    tx('e2', '2026-12-20', 'expense', 300, 'Fuel'),
+  );
+  const ins = cat('Insurance');
+  b.recurring.push({ id: 'r', type: 'expense', amount: 10000, categoryId: ins.id, accountId: acc('Debit').id, note: '', day: 20, startMonth: '2026-01', generated: [], subscription: false, reviewedOn: null });
+  assert.deepEqual(L.txInPeriod(b, '2026-11').map((t) => t.id), ['e2', 'dec', 'e1', 'nov'], 'usual payday: all four in 25 Nov - 24 Dec');
+  assert.equal(L.plannedForCategory(b, ins, '2026-11'), 10000, 'the 20 Dec charge');
+  assert.equal(L.setPeriodStart(b, '2026-12-18').ok, true);
+  assert.deepEqual(L.txInPeriod(b, '2026-11').map((t) => t.id), ['e1', 'nov']);
+  assert.deepEqual(L.txInPeriod(b, '2026-12').map((t) => t.id), ['e2', 'dec']);
+  assert.deepEqual(L.history(b, '2026-12', 2).map((h) => [h.key, h.income, h.expense]), [
+    ['2026-11', 1000000, 100],
+    ['2026-12', 2000000, 300],
+  ]);
+  assert.equal(L.plannedForCategory(b, ins, '2026-11'), 0, '25 Nov - 17 Dec has no charge');
+  assert.equal(L.plannedForCategory(b, ins, '2026-12'), 20000, '18 Dec - 24 Jan: 20 Dec and 20 Jan');
+  assert.equal(L.allocate(b, '2026-12').income, 2000000);
+});
+
+test('applyRecurring gives income the recurring item account', () => {
+  const { b, cat, acc } = budget();
+  b.recurring.push({ id: 'r', type: 'income', amount: 100, categoryId: cat('Salary').id, accountId: acc('Savings').id, note: 'Salary', day: 1, startMonth: '2026-12', generated: [], subscription: false, reviewedOn: null });
+  L.applyRecurring(b, '2026-12-02');
+  assert.equal(b.transactions[0].accountId, acc('Savings').id);
+});
+
+test('toCSV: Account is where income went and spending came from, a move goes from Account to To account (empty when not tracked)', () => {
+  const { b, acc } = withMoves();
+  b.transactions.push({ id: 'n', date: '2026-12-15', type: 'income', amount: 700, categoryId: b.categories.find((c) => c.name === 'Other Income').id, accountId: acc('Savings').id, goalId: null, note: 'Interest' });
   assert.equal(
     L.toCSV(b),
-    'Date,Type,Category,Account,Amount,Note,Goal,Other account\r\n' +
-      '2026-12-02,income,Salary,,20000.00,,,\r\n' +
+    'Date,Type,Category,Account,Amount,Note,Goal,To account\r\n' +
+      '2026-12-02,income,Salary,Debit,20000.00,,,\r\n' +
       '2026-12-03,expense,Groceries,Debit,1200.00,,,\r\n' +
-      '2026-12-10,pay,,Credit,1500.00,,,Debit\r\n' +
-      '2026-12-12,draw,,Credit,800.00,,,Debit\r\n' +
-      '2026-12-13,pay,,Credit,50.00,Cashback,,\r\n',
+      '2026-12-10,move,,Debit,1500.00,,,Credit\r\n' +
+      '2026-12-12,move,,Credit,800.00,,,Debit\r\n' +
+      '2026-12-13,move,,,50.00,Cashback,,Credit\r\n' +
+      '2026-12-14,move,,Savings,90.00,,,\r\n' +
+      '2026-12-15,income,Other Income,Savings,7.00,Interest,,\r\n',
   );
 });

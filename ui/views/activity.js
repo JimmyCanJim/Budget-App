@@ -1,6 +1,6 @@
 // Activity (#transactions): the period's transactions grouped by day.
 import * as L from '../../logic.js';
-import { esc, money, emojiDot, shortDate, accountName, categoryName, showsAccount, periodName } from '../dom.js';
+import { esc, money, emojiDot, shortDate, accountName, categoryName, showsAccount, periodName, plural } from '../dom.js';
 import { budget, viewPeriod } from '../store.js';
 
 // A move between accounts: neither income nor spending, so the amount has no sign. The title only
@@ -39,10 +39,15 @@ export function renderActivity(view) {
       continue;
     }
     const sign = t.type === 'income' ? '+' : '&minus;';
+    // A split expense is one row with a neutral dot (like a move) and its number of categories;
+    // the parts are in its edit form.
+    const split = L.isSplit(t);
+    const dot = split ? emojiDot({ emoji: '🧾', color: 'blue' }) : emojiDot(L.categoryById(b, t.categoryId));
+    const title = split ? `Split · ${plural(t.parts.length, 'category', 'categories')}` : categoryName(b, t.categoryId);
     html += `<li><button class="tx" data-tx="${esc(t.id)}">
-      ${emojiDot(L.categoryById(b, t.categoryId))}
+      ${dot}
       <span class="tx-main">
-        <span class="tx-cat">${esc(categoryName(b, t.categoryId))}${withAccount && (t.type === 'income' || t.type === 'expense') ? `<span class="badge">${esc(accountName(b, t.accountId))}</span>` : ''}${t.recurringId ? '<span class="badge">Recurring</span>' : ''}</span>
+        <span class="tx-cat">${esc(title)}${withAccount && (t.type === 'income' || t.type === 'expense') ? `<span class="badge">${esc(accountName(b, t.accountId))}</span>` : ''}${t.recurringId ? '<span class="badge">Recurring</span>' : ''}</span>
         ${t.note ? `<span class="tx-note">${esc(t.note)}</span>` : ''}
       </span>
       <span class="tx-amt ${t.type}">${sign} ${money(t.amount)}</span>

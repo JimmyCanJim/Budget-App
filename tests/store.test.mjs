@@ -40,7 +40,7 @@ test('migrateV1 turns the v1 state into one Household budget and keeps every rec
   const input = clone(V1);
   const root = L.migrateV1(L.validateV1(input), { today: TODAY });
   assert.deepEqual(input, V1, 'v1 data is not mutated');
-  assert.equal(root.version, 3);
+  assert.equal(root.version, 4);
   assert.equal(root.budgets.length, 1);
   const b = root.budgets[0];
   assert.equal(root.activeBudgetId, b.id);
@@ -114,7 +114,7 @@ test('upgrade rejects files it cannot read', () => {
   assert.throws(() => L.upgrade('text'), /not a budget backup/);
   assert.throws(() => L.upgrade({}), /Unsupported backup version/);
   assert.throws(() => L.upgrade({ version: 'x' }), /Unsupported backup version/);
-  assert.throws(() => L.upgrade({ ...clone(V1), version: 4 }), /^Error: This backup is from a newer version of the app\.$/);
+  assert.throws(() => L.upgrade({ ...clone(V1), version: 5 }), /^Error: This backup is from a newer version of the app\.$/);
 });
 
 test('v1 rejection cases still reject through upgrade', () => {
@@ -305,7 +305,7 @@ test('loadRoot on a fresh install starts with no budgets and writes nothing (the
   const storage = memoryStorage();
   const { root, problem } = L.loadRoot(storage, { today: TODAY });
   assert.equal(problem, null);
-  assert.deepEqual(root, { version: 3, activeBudgetId: null, budgets: [], lastBackup: null });
+  assert.deepEqual(root, { version: 4, activeBudgetId: null, budgets: [], lastBackup: null });
   assert.deepEqual(L.freshRoot(), root);
   assert.equal(L.activeBudget(root), null);
   assert.equal(storage.length, 0);
@@ -362,7 +362,7 @@ test('loadRoot offers the copy when the storage key is empty, and a v2 copy too'
 });
 
 test('loadRoot does not offer a set-aside copy that still cannot be read', () => {
-  for (const raw of ['{not json', JSON.stringify({ version: 4, budgets: [] }), '{"version":3,"budgets":"half']) {
+  for (const raw of ['{not json', JSON.stringify({ version: 5, budgets: [] }), '{"version":3,"budgets":"half']) {
     const storage = memoryStorage([[copyKey(NOON_20_DEC), raw]]);
     const { root, problem } = L.loadRoot(storage, { today: TODAY });
     assert.equal(problem, null, raw);
@@ -456,7 +456,7 @@ test('restoring a v1 backup adds a "Household (restored)" budget and keeps the o
 });
 
 test('restoring a v1 backup into an empty root makes it the only budget, named Household', () => {
-  const empty = { version: 3, activeBudgetId: null, budgets: [], lastBackup: null };
+  const empty = { version: 4, activeBudgetId: null, budgets: [], lastBackup: null };
   const res = L.restoreBackup(empty, clone(V1_MINIMAL), { today: TODAY });
   assert.deepEqual(res.root.budgets.map((b) => b.name), ['Household']);
   assert.equal(res.root.activeBudgetId, res.budget.id);
@@ -650,12 +650,12 @@ test('accounts have no balance and are not credit accounts by default (v1 migrat
   assert.deepEqual(fresh.settings.periodStarts, {});
 });
 
-test('a v2 root without credit, card moves or rings migrates to the same v3 root as the v1 data', () => {
+test('a v2 root without credit, card moves or rings migrates to the same v4 root as the v1 data', () => {
   const input = v2Root();
   const before = clone(input);
   const root = L.upgrade(input, { today: TODAY });
   assert.deepEqual(input, before, 'the v2 data is not mutated');
-  assert.equal(root.version, 3);
+  assert.equal(root.version, 4);
   assert.deepEqual(root, L.upgrade(clone(V1), { today: TODAY }));
 });
 
@@ -885,15 +885,15 @@ test('upgrade is idempotent and round-trips with balances, moves, income account
   assert.deepEqual(L.loadRoot(storage, { today: TODAY }), { root: once, problem: null });
 });
 
-test('restoring a v2 backup migrates it to v3 and replaces everything', () => {
+test('restoring a v2 backup migrates it to v4 and replaces everything', () => {
   const root = rootOf(L.createBudget({ name: 'Trip', today: TODAY }));
   const res = L.restoreBackup(root, v2Root(), { today: TODAY });
   assert.equal(res.kind, 'v2', 'v2 and v3 backups both replace everything');
-  assert.equal(res.root.version, 3);
+  assert.equal(res.root.version, 4);
   assert.deepEqual(res.root, L.upgrade(v2Root(), { today: TODAY }));
 });
 
-test('loadRoot upgrades v2 data under the storage key in place; the next save writes v3', () => {
+test('loadRoot upgrades v2 data under the storage key in place; the next save writes v4', () => {
   const raw = JSON.stringify(v2Root());
   const storage = memoryStorage([[L.STORAGE_KEY, raw]]);
   const { root, problem } = L.loadRoot(storage, { today: TODAY });
@@ -901,5 +901,114 @@ test('loadRoot upgrades v2 data under the storage key in place; the next save wr
   assert.deepEqual(root, L.upgrade(v2Root(), { today: TODAY }));
   assert.equal(storage.getItem(L.STORAGE_KEY), raw, 'nothing written on load');
   L.saveRoot(storage, root);
-  assert.equal(JSON.parse(storage.getItem(L.STORAGE_KEY)).version, 3);
+  assert.equal(JSON.parse(storage.getItem(L.STORAGE_KEY)).version, 4);
+});
+
+// ---------- v4: split expenses (v3 plus optional expense parts) ----------
+
+// A split expense of R300 on the migrated fixture: Groceries R100 and Fuel R200, paid from Debit.
+const splitTx = (extra = {}) => ({
+  id: 'sp',
+  date: '2026-12-10',
+  type: 'expense',
+  amount: 30000,
+  categoryId: null,
+  parts: [
+    { categoryId: catId('Groceries'), amount: 10000 },
+    { categoryId: catId('Fuel'), amount: 20000 },
+  ],
+  accountId: accId('Debit'),
+  goalId: null,
+  note: 'Checkers',
+  ...extra,
+});
+
+test('a v3 root upgrades to v4 with the same budgets', () => {
+  const v4 = withBudget(() => {});
+  const v3 = { ...clone(v4), version: 3 };
+  const root = L.upgrade(clone(v3), { today: TODAY });
+  assert.equal(root.version, 4);
+  assert.deepEqual(root.budgets, v3.budgets);
+  assert.deepEqual(L.validateRoot(clone(v3), { today: TODAY }), root, 'validateRoot reads v3 and v4');
+  assert.deepEqual(L.upgrade(clone(root), { today: TODAY }), root);
+});
+
+test('a split expense round-trips: parts kept as fresh { categoryId, amount }, upgrade idempotent, save and load', () => {
+  const r = withBudget((b) => b.transactions.push(splitTx({ parts: [{ categoryId: catId('Groceries'), amount: 10000, extra: true }, { categoryId: catId('Fuel'), amount: 20000 }] })));
+  const once = L.upgrade(JSON.parse(L.exportRoot(r)), { today: TODAY });
+  assert.equal(once.version, 4);
+  assert.deepEqual(once.budgets[0].transactions.at(-1), splitTx(), 'unknown part keys dropped');
+  assert.deepEqual(L.upgrade(clone(once), { today: TODAY }), once);
+  const storage = memoryStorage();
+  L.saveRoot(storage, once);
+  assert.deepEqual(L.loadRoot(storage, { today: TODAY }), { root: once, problem: null });
+  const input = withBudget((b) => b.transactions.push(splitTx()));
+  const out = L.validateRoot(input, { today: TODAY });
+  assert.notEqual(out.budgets[0].transactions.at(-1).parts[0], input.budgets[0].transactions.at(-1).parts[0], 'new part objects');
+});
+
+test('transactions that are not split carry no parts key', () => {
+  const r = withBudget((b) => {
+    b.transactions[0].parts = null;
+    b.transactions[1].parts = undefined;
+  });
+  const out = L.validateRoot(r, { today: TODAY }).budgets[0].transactions;
+  assert.equal(out.some((t) => 'parts' in t), false);
+});
+
+test('an invalid split refuses the backup', () => {
+  const p = (name, amount) => ({ categoryId: catId(name), amount });
+  const bad = {
+    'income with parts': { type: 'income', categoryId: null },
+    'a move with parts': { type: 'move', fromAccountId: accId('Debit'), toAccountId: null, accountId: null },
+    'goal money with parts': { type: 'save', goalId: 'g1' },
+    'one part': { amount: 30000, parts: [p('Groceries', 30000)] },
+    'no parts': { parts: [] },
+    'sum 1 cent short': { amount: 30001 },
+    'sum 1 cent over': { amount: 29999 },
+    'a zero amount': { amount: 10000, parts: [p('Groceries', 10000), p('Fuel', 0)] },
+    'a fractional amount': { parts: [p('Groceries', 10000.5), p('Fuel', 19999.5)] },
+    'a duplicate category': { parts: [p('Groceries', 10000), p('Groceries', 20000)] },
+    'a part without a category': { parts: [p('Groceries', 10000), { categoryId: '', amount: 20000 }] },
+    'categoryId alongside parts': { categoryId: catId('Groceries') },
+    'parts not an array': { parts: { categoryId: catId('Groceries'), amount: 30000 } },
+    'a part that is not an object': { parts: [p('Groceries', 10000), null] },
+  };
+  for (const [label, extra] of Object.entries(bad)) {
+    assert.throws(() => L.upgrade(withBudget((b) => b.transactions.push(splitTx(extra))), { today: TODAY }), /invalid transaction/, label);
+  }
+  assert.throws(() => L.upgrade({ ...withBudget((b) => b.transactions.push(splitTx({ amount: 1 }))), version: 3 }), /invalid transaction/, 'a v3 root is checked the same way');
+  assert.doesNotThrow(() => L.upgrade(withBudget((b) => b.transactions.push(splitTx({ parts: [p('Groceries', 10000), { categoryId: 'gone', amount: 20000 }] })))), 'no referential check (like expenses)');
+});
+
+// No version before v4 writes parts, so a stray parts key in v1 or v2 data is dropped on the way to
+// v4 (budgetV2toV3), never carried into a root that the next load would refuse.
+const strayParts = [{ categoryId: 'x', amount: 1 }, { categoryId: 'y', amount: 99999 }];
+const firstOf = (list, type) => list.find((t) => t.type === type);
+
+test('a v2 root with stray parts on an expense, an income and a card payment upgrades to v4 without them', () => {
+  const input = v2Root((b) => {
+    firstOf(b.transactions, 'expense').parts = clone(strayParts);
+    firstOf(b.transactions, 'income').parts = clone(strayParts);
+    b.transactions.push({ id: 'p', date: '2026-12-10', type: 'pay', amount: 100, accountId: accId('Credit'), transferAccountId: accId('Debit'), categoryId: null, goalId: null, note: '', parts: clone(strayParts) });
+  });
+  const once = L.upgrade(clone(input), { today: TODAY });
+  assert.equal(once.version, 4);
+  assert.equal(once.budgets[0].transactions.some((t) => 'parts' in t), false);
+  assert.equal(firstOf(once.budgets[0].transactions, 'expense').categoryId, firstOf(input.budgets[0].transactions, 'expense').categoryId, 'the expense keeps its category');
+  assert.deepEqual(L.upgrade(clone(once), { today: TODAY }), once);
+  assert.deepEqual(L.restoreBackup(L.freshRoot(), clone(input), { today: TODAY }).root, once);
+});
+
+test('a v1 file with stray parts on an expense and an income upgrades to v4 without them', () => {
+  const input = clone(V1);
+  firstOf(input.transactions, 'expense').parts = clone(strayParts);
+  firstOf(input.transactions, 'income').parts = clone(strayParts);
+  const once = L.upgrade(clone(input), { today: TODAY });
+  assert.equal(once.version, 4);
+  assert.equal(once.budgets[0].transactions.some((t) => 'parts' in t), false);
+  assert.deepEqual(L.upgrade(clone(once), { today: TODAY }), once);
+  assert.deepEqual(once, L.upgrade(clone(V1), { today: TODAY }), 'the same root as the v1 data without parts');
+  const restored = L.restoreBackup(L.freshRoot(), clone(input), { today: TODAY });
+  assert.equal(restored.budget.transactions.some((t) => 'parts' in t), false, 'restoring the file as a new budget drops them too');
 });

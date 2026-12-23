@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION whenever any cached file changes.
-const VERSION = 'budget-v2.5';
+const VERSION = 'budget-v2.6';
 // On a slow connection the cached copy is used after this long (the network still refreshes the cache).
 const NETWORK_TIMEOUT_MS = 4000;
 const ASSETS = [

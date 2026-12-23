@@ -284,3 +284,161 @@ test('toCSV: Account is where income went and spending came from, a move goes fr
       '2026-12-15,income,Other Income,Savings,7.00,Interest,,\r\n',
   );
 });
+
+// ---------- Split expenses (parts) ----------
+
+// A household budget with one split expense of R30 (Groceries R10, Fuel R15, Entertainment R5) and
+// one plain Fuel expense of R7, both in December and paid from Debit.
+function withSplit() {
+  const { b, cat, acc } = budget();
+  const split = {
+    id: 'sp',
+    date: '2026-12-05',
+    type: 'expense',
+    amount: 3000,
+    categoryId: null,
+    parts: [
+      { categoryId: cat('Groceries').id, amount: 1000 },
+      { categoryId: cat('Fuel').id, amount: 1500 },
+      { categoryId: cat('Entertainment').id, amount: 500 },
+    ],
+    accountId: acc('Debit').id,
+    goalId: null,
+    note: 'Checkers',
+  };
+  const plain = { id: 'pl', date: '2026-12-06', type: 'expense', amount: 700, categoryId: cat('Fuel').id, accountId: acc('Debit').id, goalId: null, note: '' };
+  b.transactions.push(split, plain);
+  return { b, cat, acc, split, plain };
+}
+
+test('txParts: the parts of a split, else one part with the whole amount', () => {
+  const { cat, split, plain } = withSplit();
+  assert.equal(L.txParts(split), split.parts);
+  assert.deepEqual(L.txParts(plain), [{ categoryId: cat('Fuel').id, amount: 700 }]);
+});
+
+test('isSplit: true only for a transaction with a parts list', () => {
+  const { split, plain } = withSplit();
+  assert.equal(L.isSplit(split), true);
+  assert.equal(L.isSplit(plain), false);
+  assert.equal(L.isSplit({ ...plain, parts: null }), false);
+});
+
+test('periodSummary counts each part of a split in its own category; total spending is unchanged', () => {
+  const { b, cat } = withSplit();
+  const s = L.periodSummary(b, '2026-12');
+  const spent = (name) => s.byCategory.find((r) => r.category.id === cat(name).id).spent;
+  assert.equal(s.expense, 3700);
+  assert.equal(spent('Groceries'), 1000);
+  assert.equal(spent('Fuel'), 2200, 'split part R15 plus the plain R7');
+  assert.equal(spent('Entertainment'), 500);
+  assert.equal(s.byCategory.reduce((sum, r) => sum + r.spent, 0), s.expense);
+  assert.deepEqual(L.history(b, '2026-12', 1), [{ key: '2026-12', income: 0, expense: 3700 }]);
+});
+
+test('ringItems shows the split part in the ring of its category', () => {
+  const { b, cat } = withSplit();
+  cat('Groceries').budget = 400000;
+  cat('Entertainment').budget = 100000;
+  b.settings.rings = [{ kind: 'category', id: cat('Groceries').id }, { kind: 'category', id: cat('Entertainment').id }];
+  assert.deepEqual(L.ringItems(b, '2026-12').map((r) => [r.name, r.spent, r.left]), [
+    ['Groceries', 1000, 399000],
+    ['Entertainment', 500, 99500],
+  ]);
+});
+
+test('partsProblem gives the first reason a split cannot be saved, in order', () => {
+  const total = 3000;
+  const p = (categoryId, amount) => ({ categoryId, amount });
+  assert.equal(L.partsProblem(total, [p('a', 1000), p('b', 2000)]), null);
+  assert.equal(L.partsProblem(total, []), 'A split needs at least two categories.');
+  assert.equal(L.partsProblem(total, [p('a', 3000)]), 'A split needs at least two categories.');
+  assert.equal(L.partsProblem(total, [p('a', 1000), p('', null)]), 'Pick a category on every line.', 'category before amount');
+  assert.equal(L.partsProblem(total, [p(null, 1000), p('b', 2000)]), 'Pick a category on every line.');
+  for (const bad of [null, 0, -100, 10.5, '1000']) {
+    assert.equal(L.partsProblem(total, [p('a', 1000), p('b', bad)]), 'Enter an amount on every line, e.g. 150 or 150,50.', `amount ${bad}`);
+  }
+  assert.equal(L.partsProblem(total, [p('a', 1000), p('a', 0)]), 'Enter an amount on every line, e.g. 150 or 150,50.', 'amount before duplicate');
+  assert.equal(L.partsProblem(total, [p('a', 1000), p('a', 2000)]), 'Use each category once.');
+  assert.equal(L.partsProblem(total, [p('a', 1000), p('a', 1000)]), 'Use each category once.', 'duplicate before the sum');
+  assert.equal(L.partsProblem(total, [p('a', 1000), p('b', 1999)]), `Assign the rest: ${L.formatMoney(1)} left.`);
+  assert.equal(L.partsProblem(308930, [p('a', 50000), p('b', 158930)]), `Assign the rest: ${L.formatMoney(100000)} left.`);
+  assert.equal(L.partsProblem(total, [p('a', 1000), p('b', 2500)]), `The parts come to ${L.formatMoney(500)} more than the total.`);
+});
+
+test('partsLeft is the total minus the valid part amounts (blank or invalid count as 0)', () => {
+  const p = (categoryId, amount) => ({ categoryId, amount });
+  assert.equal(L.partsLeft(3000, [p('a', null), p('', null)]), 3000);
+  assert.equal(L.partsLeft(3000, [p('a', 1000), p('b', null)]), 2000);
+  assert.equal(L.partsLeft(3000, [p('a', 1000), p('b', 0), p('c', -5), p('d', 1.5)]), 2000);
+  assert.equal(L.partsLeft(3000, [p('a', 1000), p('', 2000)]), 0, 'a line without a category still counts its amount');
+  assert.equal(L.partsLeft(3000, [p('a', 1000), p('b', 2500)]), -500);
+});
+
+test('deleteCategory moves a split part to the fallback and keeps the other parts', () => {
+  const { b, cat, split, plain } = withSplit();
+  const groceries = cat('Groceries').id;
+  const other = cat('Other').id;
+  const fuel = cat('Fuel').id;
+  assert.equal(L.deleteCategory(b, cat('Entertainment').id).ok, true);
+  assert.equal(split.categoryId, null);
+  assert.deepEqual(split.parts, [
+    { categoryId: groceries, amount: 1000 },
+    { categoryId: fuel, amount: 1500 },
+    { categoryId: other, amount: 500 },
+  ]);
+  assert.equal(plain.categoryId, fuel, 'other transactions are left alone');
+});
+
+test('deleteCategory merges a moved part into the fallback part, at the position of the first one', () => {
+  const { b, cat, split } = withSplit();
+  const other = cat('Other').id;
+  split.parts = [
+    { categoryId: cat('Entertainment').id, amount: 500 },
+    { categoryId: cat('Groceries').id, amount: 1000 },
+    { categoryId: other, amount: 1500 },
+  ];
+  L.deleteCategory(b, cat('Entertainment').id);
+  assert.deepEqual(split.parts, [
+    { categoryId: other, amount: 2000 },
+    { categoryId: cat('Groceries').id, amount: 1000 },
+  ]);
+  assert.equal(split.categoryId, null);
+  assert.equal(split.amount, 3000);
+});
+
+test('deleteCategory turns a split left with one part into a plain entry', () => {
+  const { b, cat, split } = withSplit();
+  const other = cat('Other').id;
+  split.parts = [
+    { categoryId: cat('Entertainment').id, amount: 1000 },
+    { categoryId: other, amount: 2000 },
+  ];
+  L.deleteCategory(b, cat('Entertainment').id);
+  assert.equal(split.categoryId, other);
+  assert.equal('parts' in split, false, 'no parts key left');
+  assert.equal(split.amount, 3000);
+  assert.equal(L.periodSummary(b, '2026-12').byCategory.find((r) => r.category.id === other).spent, 3000);
+});
+
+test('the deleteCategory dry run on a copy leaves the live split alone', () => {
+  const { b, cat, split } = withSplit();
+  const before = structuredClone(split);
+  const copy = structuredClone(b);
+  L.deleteCategory(copy, cat('Entertainment').id);
+  assert.deepEqual(split, before);
+});
+
+test('toCSV writes one row per part of a split: the part category and amount, the rest as the transaction', () => {
+  const { b, split } = withSplit();
+  split.note = 'Checkers, Main Rd';
+  split.parts[2].categoryId = 'gone';
+  assert.equal(
+    L.toCSV(b),
+    'Date,Type,Category,Account,Amount,Note,Goal,To account\r\n' +
+      '2026-12-05,expense,Groceries,Debit,10.00,"Checkers, Main Rd",,\r\n' +
+      '2026-12-05,expense,Fuel,Debit,15.00,"Checkers, Main Rd",,\r\n' +
+      '2026-12-05,expense,Uncategorised,Debit,5.00,"Checkers, Main Rd",,\r\n' +
+      '2026-12-06,expense,Fuel,Debit,7.00,,,\r\n',
+  );
+});

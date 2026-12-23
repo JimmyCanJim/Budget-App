@@ -661,7 +661,7 @@ dialog h3 { margin: 0; font-size: var(--fs-xl); font-weight: 800; letter-spacing
 
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field > span:first-child { font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
-.field input, .field select, .pct-box input, .acc-edit-row > input {
+.field input, .field select, .pct-box input, .acc-edit-row > input, .part-row > select, .part-row > input {
   min-height: 52px;
   padding: 0 14px;
   border: 1.5px solid transparent;
@@ -669,7 +669,7 @@ dialog h3 { margin: 0; font-size: var(--fs-xl); font-weight: 800; letter-spacing
   background: var(--surface-2);
   font-size: var(--fs-md);
 }
-.field input:focus, .field select:focus, .pct-box input:focus, .acc-edit-row > input:focus {
+.field input:focus, .field select:focus, .pct-box input:focus, .acc-edit-row > input:focus, .part-row > select:focus, .part-row > input:focus {
   border-color: var(--accent-text);
   outline: 2px solid var(--accent-text);
   outline-offset: 1px;
@@ -717,6 +717,30 @@ dialog h3 { margin: 0; font-size: var(--fs-xl); font-weight: 800; letter-spacing
 /* A block of fields shown or hidden together (e.g. the credit fields of an account). */
 .dlg-group { display: flex; flex-direction: column; gap: 16px; }
 .dlg-group > p { margin: 0; }
+
+/* Split expense: the Split button under Category, then a category and an amount per line and what
+   is left to assign. On a narrow line the amount moves under the category. */
+.parts-single, .parts { display: flex; flex-direction: column; }
+.parts { gap: 8px; }
+.parts-toggle, .parts-add { align-self: flex-start; }
+.parts-toggle { margin-left: -4px; }
+.parts-head { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+.parts-list { container: parts / inline-size; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.part-row { display: grid; grid-template-columns: minmax(0, 1fr) 7rem auto; align-items: center; gap: 8px; }
+.part-row:has(> .part-remove[hidden]) { grid-template-columns: minmax(0, 1fr) 7rem; }
+.part-row > select, .part-row > input { width: 100%; min-width: 0; }
+.part-row > input { padding: 0 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.parts-left { margin: 0; font-variant-numeric: tabular-nums; }
+.parts-left[data-state="left"] { color: var(--text); font-weight: 600; }
+.parts-left[data-state="over"] { color: var(--critical-text); font-weight: 600; }
+@container parts (max-width: 18rem) {
+  .part-row, .part-row:has(> .part-remove[hidden]) { grid-template-columns: minmax(0, 1fr) auto; }
+  .part-row > select { grid-row: 1; grid-column: 1; }
+  .part-row:has(> .part-remove[hidden]) > select { grid-column: 1 / -1; }
+  .part-row > .part-remove { grid-row: 1; grid-column: 2; }
+  .part-row > input { grid-row: 2; grid-column: 1 / -1; }
+  .part-row + .part-row { margin-top: 8px; }
+}
 
 /* ---------- Pickers ---------- */
 

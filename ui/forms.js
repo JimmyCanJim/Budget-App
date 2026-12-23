@@ -25,51 +25,164 @@ function newEntryDate(b) {
 
 // ---------- Transaction ----------
 
+// One line of a split expense: an expense category (after a "Pick a category" option), its amount
+// and a remove button, which is hidden while only two lines are left. part: { categoryId, text }.
+function partRow(categories, part, i, removable) {
+  const n = i + 1;
+  return `<li class="part-row" data-part>
+      <select data-part-cat aria-label="Category ${n}"><option value="">Pick a category</option>${options(categories, part.categoryId)}</select>
+      <input data-part-amt inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount ${n} (R)" value="${esc(part.text)}">
+      <button type="button" class="icon-btn sm part-remove" data-part-remove aria-label="Remove line ${n}"${removable ? '' : ' hidden'}>&times;</button>
+    </li>`;
+}
+
+// An expense can be split across categories: one total, account, date and note, with category
+// parts that must add up to the total before it saves (lib/budget.js partsProblem). Income is never
+// split. The account does not follow the part lines: it keeps its value from when Split was tapped.
 export function openTransaction(tx) {
   const b = budget();
   const isEdit = Boolean(tx);
   const t = tx || { type: 'expense', amount: 0, categoryId: null, accountId: null, date: newEntryDate(b), note: '' };
   const withAccount = showsAccount(b);
+  const expenseCategories = L.categoriesOfKind(b, 'expense');
+  let splitOn = false; // the parts block is shown instead of the Category field
+  // The split lines as typed ({ categoryId, text }), and as parts for lib/budget.js (an amount that
+  // does not read is null).
+  const readRows = (form) =>
+    [...form.querySelectorAll('[data-part]')].map((r) => ({ categoryId: r.querySelector('[data-part-cat]').value, text: r.querySelector('[data-part-amt]').value }));
+  const readParts = (form) => readRows(form).map((r) => ({ categoryId: r.categoryId, amount: L.parseAmount(r.text) }));
 
   openDialog({
     title: isEdit ? 'Edit transaction' : 'Add transaction',
     body: `
       ${seg('type', t.type, [['expense', 'Expense'], ['income', 'Income']])}
       ${field('Amount (R)', `<input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${t.amount ? L.centsToInput(t.amount) : ''}">`, 'amount')}
-      ${field('Category', `<select name="categoryId"></select>`, 'categoryId')}
+      <div class="parts-single" data-single>
+        ${field('Category', `<select name="categoryId"></select>`, 'categoryId')}
+        <button type="button" class="btn link parts-toggle" data-split>Split</button>
+      </div>
+      <div class="parts" data-parts role="group" aria-labelledby="parts-head" hidden>
+        <p class="parts-head" id="parts-head">Split across categories</p>
+        <ul class="parts-list" data-part-list></ul>
+        <button type="button" class="btn parts-add" data-part-add>Add category</button>
+        <p class="small muted parts-left" data-left aria-live="polite"></p>
+        <span class="err" data-err="parts"></span>
+        <button type="button" class="btn link parts-toggle" data-unsplit>Don't split</button>
+      </div>
       <div data-account${withAccount ? '' : ' hidden'}>${field(accountLabel(t.type), `<select name="accountId">${options(b.accounts, t.accountId)}</select>`)}</div>
       ${field('Date', `<input name="date" type="date" value="${esc(t.date)}">`, 'date')}
       ${field('Note (optional)', `<input name="note" maxlength="80" value="${esc(t.note)}">`)}
       ${tx?.recurringId ? '<p class="small muted">Added automatically from a recurring item.</p>' : ''}`,
     onReady(form) {
+      const splitBtn = form.querySelector('[data-split]');
+      const list = form.querySelector('[data-part-list]');
+      const leftLine = form.querySelector('[data-left]');
+      const focus = (el) => el && !('ontouchstart' in window) && el.focus();
       const fillCategories = (keepId) => {
         const type = form.type.value;
         form.categoryId.innerHTML = options(L.categoriesOfKind(b, type), keepId);
         form.querySelector('[data-account] .field > span').textContent = accountLabel(type);
+        splitBtn.hidden = type !== 'expense';
         if (!isEdit || type !== t.type) syncAccount();
       };
       // Follows the category (and so carries the default even while the select is hidden).
       const syncAccount = () => (form.accountId.value = categoryAccount(b, form.categoryId.value) ?? '');
-      form.querySelectorAll('input[name="type"]').forEach((r) => (r.onchange = () => fillCategories(null)));
+
+      // What is left to assign, for the total as typed.
+      const updateLeft = () => {
+        const total = L.parseAmount(form.amount.value);
+        const left = total ? L.partsLeft(total, readParts(form)) : null;
+        if (left === null) leftLine.textContent = 'Enter the total first.';
+        else if (left > 0) leftLine.textContent = `${money(left)} left to assign`;
+        else if (left < 0) leftLine.textContent = `${money(-left)} more than the total`;
+        else leftLine.textContent = 'All assigned';
+        leftLine.dataset.state = left > 0 ? 'left' : left < 0 ? 'over' : '';
+      };
+      const renderParts = (rows) => {
+        list.innerHTML = rows.map((p, i) => partRow(expenseCategories, p, i, rows.length > 2)).join('');
+        updateLeft();
+      };
+      const showSplit = (on, rows = []) => {
+        splitOn = on;
+        form.querySelector('[data-single]').hidden = on;
+        form.querySelector('[data-parts]').hidden = !on;
+        form.querySelector('[data-err="parts"]').textContent = '';
+        renderParts(rows);
+      };
+
+      splitBtn.onclick = () => {
+        const amountErr = form.querySelector('[data-err="amount"]');
+        if (!L.parseAmount(form.amount.value)) {
+          amountErr.textContent = 'Enter the total first, e.g. 150 or 150,50.';
+          return;
+        }
+        amountErr.textContent = '';
+        showSplit(true, [
+          { categoryId: form.categoryId.value, text: '' },
+          { categoryId: '', text: '' },
+        ]);
+        focus(list.querySelector('[data-part-amt]'));
+      };
+      // Back to one category: line 1's category when it has one (the account stays as it is).
+      form.querySelector('[data-unsplit]').onclick = () => {
+        const first = readRows(form)[0]?.categoryId;
+        showSplit(false);
+        if (first) form.categoryId.value = first;
+        focus(form.categoryId);
+      };
+      form.querySelector('[data-part-add]').onclick = () => {
+        renderParts([...readRows(form), { categoryId: '', text: '' }]);
+        focus([...list.querySelectorAll('[data-part-cat]')].at(-1));
+      };
+      list.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-part-remove]');
+        if (!btn) return;
+        const i = [...list.querySelectorAll('[data-part-remove]')].indexOf(btn);
+        const rows = readRows(form).filter((_, j) => j !== i);
+        renderParts(rows);
+        focus(list.querySelectorAll('[data-part-cat]')[Math.min(i, rows.length - 1)]);
+      });
+      list.addEventListener('input', updateLeft);
+      list.addEventListener('change', updateLeft);
+      form.amount.addEventListener('input', () => splitOn && updateLeft());
+
+      // Income can't be split: switching a split to Income asks first, and No keeps it an expense.
+      const onType = () => {
+        if (splitOn && form.type.value === 'income') {
+          if (!confirm("Income can't be split. Remove the parts?")) {
+            form.querySelector('input[name="type"][value="expense"]').checked = true;
+            return;
+          }
+          showSplit(false);
+        }
+        fillCategories(null);
+      };
+      form.querySelectorAll('input[name="type"]').forEach((r) => (r.onchange = onType));
       form.categoryId.onchange = syncAccount;
       fillCategories(t.categoryId);
       if (!isEdit) syncAccount();
+      if (L.isSplit(t)) showSplit(true, t.parts.map((p) => ({ categoryId: p.categoryId, text: L.centsToInput(p.amount) })));
     },
     onSave(form) {
       const amount = L.parseAmount(form.amount.value);
       if (!amount) return { field: 'amount', msg: 'Enter an amount, e.g. 150 or 150,50.' };
       if (!form.date.value) return { field: 'date', msg: 'Pick a date.' };
-      if (!form.categoryId.value) return { field: 'categoryId', msg: 'Pick a category.' };
-      const data = {
-        type: form.type.value,
-        amount,
-        categoryId: form.categoryId.value,
-        accountId: form.accountId.value || null,
-        date: form.date.value,
-        note: form.note.value.trim(),
-      };
-      if (isEdit) Object.assign(tx, data);
-      else b.transactions.push({ id: L.uid(), ...data, goalId: null });
+      const rest = { accountId: form.accountId.value || null, date: form.date.value, note: form.note.value.trim() };
+      let data;
+      if (splitOn) {
+        const parts = readParts(form);
+        const problem = L.partsProblem(amount, parts);
+        if (problem) return { field: 'parts', msg: problem };
+        data = { type: form.type.value, amount, categoryId: null, parts, ...rest };
+      } else {
+        if (!form.categoryId.value) return { field: 'categoryId', msg: 'Pick a category.' };
+        data = { type: form.type.value, amount, categoryId: form.categoryId.value, ...rest };
+      }
+      if (isEdit) {
+        Object.assign(tx, data);
+        // Object.assign never removes a key: a split saved with one category drops its parts.
+        if (!splitOn) delete tx.parts;
+      } else b.transactions.push({ id: L.uid(), ...data, goalId: null });
       setViewPeriod(L.budgetPeriodOf(b, data.date));
     },
     onDelete: isEdit

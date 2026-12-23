@@ -744,7 +744,8 @@ dialog h3 { margin: 0; font-size: var(--fs-xl); font-weight: 800; letter-spacing
 
 .spent-row { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: center; gap: 8px; }
 .spent-row > input { width: 100%; min-width: 0; padding: 0 10px; text-align: right; font-variant-numeric: tabular-nums; }
-.spent-name { overflow-wrap: anywhere; }
+.spent-name { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.spent-name > .small { font-weight: 500; }
 .spent-total { margin: 0; font-variant-numeric: tabular-nums; }
 @container parts (max-width: 15rem) {
   .spent-row { grid-template-columns: minmax(0, 1fr); }

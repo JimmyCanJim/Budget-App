@@ -1,7 +1,7 @@
 // Dialogs for the open budget: transaction, account, move money, period start, Left to spend,
 // category, recurring item, reminder, budget settings.
 import * as L from '../logic.js';
-import { esc, money, amountOrZero, longDate, dayMonth, ordinal, plural, field, seg, options, toast, download, showsAccount, emojiDot } from './dom.js';
+import { esc, money, amountOrZero, longDate, dayMonth, ordinal, plural, field, seg, options, toast, download, showsAccount, emojiDot, periodName } from './dom.js';
 import { budget, viewPeriod, setViewPeriod, showCurrentPeriod, refreshAuto } from './store.js';
 import { openDialog } from './dialog.js';
 import { accentPicker, colorPicker, emojiPicker, wireEmojiPicker, startDayPreview, rulePicker, readRule, wireRulePicker } from './pickers.js';
@@ -194,55 +194,57 @@ export function openTransaction(tx) {
   });
 }
 
-// ---------- Already spent ----------
+// ---------- Spent this period ----------
 
-// Spending from before the budget was started, as one amount per expense category (lib/budget.js
-// alreadySpentEntries). Each filled amount becomes a normal expense on the chosen date, paid from the
-// category's account; the date may not be after that account's balance date.
-export function openAlreadySpent() {
+// What was spent per expense category in the period on screen, prefilled with the current figure.
+// Typing over it keeps the logged transactions and stores the difference as one adjustment per
+// category (lib/budget.js setSpentThisPeriod); adjustments never move account balances.
+export function openSpentThisPeriod() {
   const b = budget();
+  const key = viewPeriod;
+  const spent = L.spentInPeriod(b, key);
   const cats = L.categoriesOfKind(b, 'expense');
   const rows = cats
-    .map(
-      (c) => `<label class="spent-row"><span class="budget-item">${emojiDot(c, 'sm')}<span class="spent-name">${esc(c.name)}</span></span>
-        <input data-spent="${esc(c.id)}" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${esc(c.name)} (R)"></label>`,
-    )
+    .map((c) => {
+      const s = spent.get(c.id);
+      const hint = s.logged > 0 ? `<span class="small muted">Logged ${money(s.logged)}</span>` : '';
+      return `<label class="spent-row"><span class="budget-item">${emojiDot(c, 'sm')}<span class="spent-name">${esc(c.name)}${hint}</span></span>
+        <input data-spent="${esc(c.id)}" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${esc(c.name)} spent (R)" value="${s.spent ? L.centsToInput(s.spent) : ''}"></label>`;
+    })
     .join('');
+  const read = (input) => {
+    const raw = input.value.trim();
+    if (raw === '') return 0;
+    const v = L.parseSignedAmount(raw);
+    return v === null || v < 0 ? null : v;
+  };
   openDialog({
-    title: 'Already spent',
+    title: 'Spent this period',
     body: `
-      <p class="small muted" style="margin:0">For spending you don't want to enter one by one: what you already spent in each category. Each amount becomes one expense on this date.</p>
-      ${field('Date', `<input name="date" type="date" value="${esc(newEntryDate(b))}">`, 'date')}
-      ${field('Note (optional)', `<input name="note" maxlength="80" value="Already spent">`)}
+      <p class="small muted" style="margin:0">${esc(periodName(b, key))}. Type what you really spent in a category. The difference from your logged transactions is saved as an adjustment, which never changes account balances.</p>
       <div class="parts-list spent-list">${rows}</div>
-      <p class="small muted spent-total" data-spent-total>Total ${money(0)}</p>
+      <p class="small muted spent-total" data-spent-total></p>
       <span class="err" data-err="amounts"></span>`,
-    saveLabel: 'Add',
     onReady(form) {
       const inputs = [...form.querySelectorAll('[data-spent]')];
       const total = form.querySelector('[data-spent-total]');
-      const update = () => (total.textContent = `Total ${money(inputs.reduce((s, i) => s + (L.parseAmount(i.value) ?? 0), 0))}`);
+      const update = () => (total.textContent = `Total ${money(inputs.reduce((sum, i) => sum + (read(i) ?? 0), 0))}`);
       inputs.forEach((i) => (i.oninput = update));
+      update();
     },
     onSave(form) {
       const rows = [];
       for (const input of form.querySelectorAll('[data-spent]')) {
-        const raw = input.value.trim();
-        if (raw === '') continue;
-        const amount = L.parseAmount(raw);
-        if (!amount) return { field: 'amounts', msg: `Check the amount for ${L.categoryById(b, input.dataset.spent).name}, e.g. 150 or 150,50.` };
-        rows.push({ categoryId: input.dataset.spent, amount });
+        const value = read(input);
+        const name = L.categoryById(b, input.dataset.spent).name;
+        if (value === null) return { field: 'amounts', msg: `Check the amount for ${name}, e.g. 150 or 150,50.` };
+        rows.push({ categoryId: input.dataset.spent, spent: value });
       }
-      const date = form.date.value;
-      const r = L.alreadySpentEntries(b, { rows, date, note: form.note.value.trim() });
-      if (r.error === 'no-date') return { field: 'date', msg: 'Pick a date.' };
-      if (r.error === 'empty') return { field: 'amounts', msg: 'Enter at least one amount.' };
-      if (r.error === 'after-balance') {
-        return { field: 'date', msg: `${r.account.name}'s balance was set on ${longDate(r.balanceDate)}. Use that day or earlier, so this spending isn't taken off the balance twice.` };
+      const r = L.setSpentThisPeriod(b, key, rows, { date: newEntryDate(b) });
+      if (r.error === 'below-logged') {
+        return { field: 'amounts', msg: `You've logged ${money(r.logged)} in ${r.category.name} transactions this period. Delete or change those to go lower.` };
       }
-      for (const e of r.entries) b.transactions.push({ id: L.uid(), ...e });
-      setViewPeriod(L.budgetPeriodOf(b, date));
-      toast(`Added ${plural(r.entries.length, 'expense')}.`);
+      toast(r.changed ? `Updated ${plural(r.changed, 'category', 'categories')}.` : 'Nothing changed.');
     },
   });
 }

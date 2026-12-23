@@ -1012,3 +1012,21 @@ test('a v1 file with stray parts on an expense and an income upgrades to v4 with
   const restored = L.restoreBackup(L.freshRoot(), clone(input), { today: TODAY });
   assert.equal(restored.budget.transactions.some((t) => 'parts' in t), false, 'restoring the file as a new budget drops them too');
 });
+
+test('the adjustment flag is kept only on a plain expense and dropped everywhere else', () => {
+  const b = L.createBudget({ name: 'Adj', today: '2026-12-01' });
+  const cat = (n) => b.categories.find((c) => c.name === n).id;
+  const acc = b.accounts[0].id;
+  const tx = (id, extra) => ({ id, date: '2026-12-05', type: 'expense', amount: 1000, categoryId: cat('Groceries'), accountId: acc, goalId: null, note: '', ...extra });
+  b.transactions = [
+    tx('keep', { adjustment: true }),
+    tx('false', { adjustment: false }),
+    tx('income', { type: 'income', categoryId: cat('Salary'), adjustment: true }),
+    tx('split', { categoryId: null, parts: [{ categoryId: cat('Groceries'), amount: 400 }, { categoryId: cat('Fuel'), amount: 600 }], adjustment: true }),
+  ];
+  const root = L.upgrade({ version: 4, activeBudgetId: b.id, budgets: [b], lastBackup: null }, { today: '2026-12-10' });
+  const byId = Object.fromEntries(root.budgets[0].transactions.map((t) => [t.id, t]));
+  assert.equal(byId.keep.adjustment, true);
+  for (const id of ['false', 'income', 'split']) assert.equal('adjustment' in byId[id], false, id);
+  assert.deepEqual(L.upgrade(JSON.parse(JSON.stringify(root)), { today: '2026-12-10' }), root, 'idempotent');
+});

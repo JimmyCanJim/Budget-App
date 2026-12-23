@@ -11,7 +11,7 @@
 // "Left to spend" section (with Customise) under the hero.
 // Account balances: the cache is budget-v2.5 with 37 files, Home shows "Accounts" after Left to
 // spend, and the transaction dialog's account field ([data-account]) is shown for both types.
-// Already spent: the cache is budget-v2.7 with 37 files.
+// Spent this period: the cache is budget-v2.8 with 37 files.
 import { readFileSync } from 'node:fs';
 
 const compact = (name) => JSON.stringify(JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8')));
@@ -133,8 +133,8 @@ export default [
   { cdp: 'Network.emulateNetworkConditions', params: OFFLINE, workers: true, log: 'offline on (expect page {} and serviceWorkers all "ok"):' },
   { js: `location.reload()`, wait: 2500 },
   {
-    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.7').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), text('#view').slice(0, 39)]));`),
-    log: 'offline reload on #plan (expect [false,true,["budget-v2.7"],37,"Household (restored)","Budget Name Household (restored) Colour"]):',
+    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.8').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), text('#view').slice(0, 39)]));`),
+    log: 'offline reload on #plan (expect [false,true,["budget-v2.8"],37,"Household (restored)","Budget Name Household (restored) Colour"]):',
     shot: '14-offline-home',
   },
   { js: js(`go('#transactions');`), wait: 500 },

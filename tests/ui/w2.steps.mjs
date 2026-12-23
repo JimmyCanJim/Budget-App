@@ -9,7 +9,7 @@
 // budget-v2.4 with 36 files.
 // Account balances: stored settings carry periodStarts ({} until a period is moved), and the cache
 // is budget-v2.5 with 37 files.
-// Already spent: the cache is budget-v2.7 with 37 files.
+// Spent this period: the cache is budget-v2.8 with 37 files.
 import { readFileSync } from 'node:fs';
 import { ACCENTS, ACCENT_KEYS } from '../../lib/palette.js';
 
@@ -414,13 +414,13 @@ export default [
   },
   { js: js(`go('#overview');`), wait: 400 },
 
-  // J. Offline (page and service worker): the app renders from the budget-v2.7 cache.
+  // J. Offline (page and service worker): the app renders from the budget-v2.8 cache.
   { cdp: 'Network.enable' },
   { cdp: 'Network.emulateNetworkConditions', params: OFFLINE, workers: true, log: 'J offline on (expect page {} and serviceWorkers all "ok"):' },
   { js: `location.reload()`, wait: 2500 },
   {
-    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.7').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), $('#wiz').open, !!$('.hero')]));`),
-    log: 'J offline reload (expect [false,true,["budget-v2.7"],37,"Household",false,true]):',
+    js: js(`return caches.keys().then((keys) => caches.open('budget-v2.8').then((c) => c.keys()).then((reqs) => [navigator.onLine, !!navigator.serviceWorker.controller, keys, reqs.length, text('#budget-name'), $('#wiz').open, !!$('.hero')]));`),
+    log: 'J offline reload (expect [false,true,["budget-v2.8"],37,"Household",false,true]):',
     shot: 'w2-32-offline-home',
   },
 

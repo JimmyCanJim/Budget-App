@@ -75,6 +75,6 @@ test('every ASSETS entry is relative and exists', () => {
   }
 });
 
-test('the service worker cache version is bumped for already spent', () => {
-  assert.match(read('sw.js'), /const VERSION = 'budget-v2\.7';/);
+test('the service worker cache version is bumped for spent this period', () => {
+  assert.match(read('sw.js'), /const VERSION = 'budget-v2\.8';/);
 });

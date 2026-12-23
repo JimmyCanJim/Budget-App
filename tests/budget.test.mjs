@@ -443,55 +443,70 @@ test('toCSV writes one row per part of a split: the part category and amount, th
   );
 });
 
-test('alreadySpentEntries: one expense per filled category, paid from its account, on the date', () => {
+// Spent this period: one adjustment expense per category per period holds the difference between the
+// figure typed and the logged transactions. Adjustments never move account balances.
+function spentSetup() {
   const { b, cat } = budget();
   const groceries = cat('Groceries');
   const fuel = cat('Fuel');
-  const r = L.alreadySpentEntries(b, {
-    rows: [
-      { categoryId: groceries.id, amount: 118452 },
-      { categoryId: fuel.id, amount: 0 },
-      { categoryId: cat('Eating Out').id, amount: 39070 },
-    ],
-    date: '2026-12-23',
-    note: 'Already spent',
-  });
-  assert.equal(r.entries.length, 2, 'a category left at 0 is skipped');
-  assert.deepEqual(r.entries[0], {
-    type: 'expense',
-    amount: 118452,
-    categoryId: groceries.id,
-    accountId: L.accountById(b, groceries.accountId) ? groceries.accountId : L.defaultIncomeAccountId(b),
-    date: '2026-12-23',
-    note: 'Already spent',
-    goalId: null,
-  });
-  assert.equal(r.entries[1].categoryId, cat('Eating Out').id);
-});
-
-test('alreadySpentEntries refuses no date, no amounts, and a date after a paying account balance date', () => {
-  const { b, cat } = budget();
-  const groceries = cat('Groceries');
-  const rows = [{ categoryId: groceries.id, amount: 5000 }];
-  assert.deepEqual(L.alreadySpentEntries(b, { rows, date: '', note: '' }), { error: 'no-date' });
-  assert.deepEqual(L.alreadySpentEntries(b, { rows: [{ categoryId: groceries.id, amount: 0 }], date: '2026-12-23', note: '' }), { error: 'empty' });
-
+  const key = L.budgetPeriodOf(b, '2026-12-10');
   const payer = L.accountById(b, groceries.accountId) ?? L.accountById(b, L.defaultIncomeAccountId(b));
-  payer.opening = { balance: 100000, date: '2026-12-23' };
-  assert.equal(L.alreadySpentEntries(b, { rows, date: '2026-12-23', note: '' }).entries.length, 1, 'on the balance date: not counted in the balance');
-  assert.deepEqual(L.alreadySpentEntries(b, { rows, date: '2026-12-24', note: '' }), { error: 'after-balance', account: payer, balanceDate: '2026-12-23' });
+  payer.opening = { balance: 100000, date: '2026-12-01' };
+  b.transactions.push({ id: 'g1', date: '2026-12-05', type: 'expense', amount: 70000, categoryId: groceries.id, accountId: payer.id, goalId: null, note: 'Shop' });
+  return { b, key, groceries, fuel, payer };
+}
 
-  // The entries really leave the balance alone and count in the period's spending.
-  const { entries } = L.alreadySpentEntries(b, { rows, date: '2026-12-23', note: '' });
-  for (const e of entries) b.transactions.push({ id: L.uid(), ...e });
-  assert.equal(L.accountBalance(b, payer, '2026-12-31'), 100000);
-  const row = L.periodSummary(b, L.budgetPeriodOf(b, '2026-12-23')).byCategory.find((x) => x.category.id === groceries.id);
-  assert.equal(row.spent, 5000);
+test('spentInPeriod splits each category into logged transactions and adjustments', () => {
+  const { b, key, groceries } = spentSetup();
+  b.transactions.push({ id: 'a1', date: '2026-12-10', type: 'expense', amount: 5000, categoryId: groceries.id, accountId: null, goalId: null, note: 'Adjustment', adjustment: true });
+  assert.deepEqual(L.spentInPeriod(b, key).get(groceries.id), { logged: 70000, adjusted: 5000, spent: 75000 });
 });
 
-test('alreadySpentEntries ignores accounts without a balance and unknown categories', () => {
-  const { b, cat } = budget();
-  for (const a of b.accounts) a.opening = null;
-  const r = L.alreadySpentEntries(b, { rows: [{ categoryId: cat('Groceries').id, amount: 100 }, { categoryId: 'nope', amount: 100 }], date: '2027-03-01', note: '' });
-  assert.equal(r.entries.length, 1);
+test('setSpentThisPeriod adds one adjustment for the difference, paid from the category account, on the date', () => {
+  const { b, key, groceries, fuel, payer } = spentSetup();
+  const r = L.setSpentThisPeriod(b, key, [{ categoryId: groceries.id, spent: 100000 }, { categoryId: fuel.id, spent: 25000 }], { date: '2026-12-10' });
+  assert.deepEqual(r, { ok: true, changed: 2 });
+  const adj = b.transactions.filter(L.isAdjustment);
+  assert.equal(adj.length, 2);
+  const g = adj.find((t) => t.categoryId === groceries.id);
+  assert.equal(g.amount, 30000, 'R1 000 typed minus R700 logged');
+  assert.equal(g.accountId, payer.id);
+  assert.equal(g.date, '2026-12-10');
+  assert.equal(g.note, 'Adjustment');
+  assert.equal(L.periodSummary(b, key).byCategory.find((x) => x.category.id === groceries.id).spent, 100000);
+  // The balance only sees the logged R700, never the adjustment.
+  assert.equal(L.accountBalance(b, payer, '2026-12-31'), 30000);
+});
+
+test('setSpentThisPeriod updates, removes and merges adjustments, and leaves unchanged rows alone', () => {
+  const { b, key, groceries } = spentSetup();
+  L.setSpentThisPeriod(b, key, [{ categoryId: groceries.id, spent: 100000 }], { date: '2026-12-10' });
+  L.setSpentThisPeriod(b, key, [{ categoryId: groceries.id, spent: 90000 }], { date: '2026-12-11' });
+  let adj = b.transactions.filter(L.isAdjustment);
+  assert.deepEqual(adj.map((t) => [t.amount, t.date]), [[20000, '2026-12-11']], 'still one adjustment, now R200');
+  // Two adjustments (e.g. after a category delete moved one over) collapse into one.
+  b.transactions.push({ ...adj[0], id: 'extra', amount: 1000 });
+  assert.equal(L.setSpentThisPeriod(b, key, [{ categoryId: groceries.id, spent: 95000 }], { date: '2026-12-12' }).changed, 1);
+  adj = b.transactions.filter(L.isAdjustment);
+  assert.deepEqual(adj.map((t) => t.amount), [25000]);
+  // Back down to exactly what is logged: the adjustment goes.
+  L.setSpentThisPeriod(b, key, [{ categoryId: groceries.id, spent: 70000 }], { date: '2026-12-12' });
+  assert.equal(b.transactions.filter(L.isAdjustment).length, 0);
+  // The same figure again changes nothing.
+  assert.deepEqual(L.setSpentThisPeriod(b, key, [{ categoryId: groceries.id, spent: 70000 }], { date: '2026-12-12' }), { ok: true, changed: 0 });
+});
+
+test('setSpentThisPeriod refuses a figure below the logged transactions and changes nothing', () => {
+  const { b, key, groceries, fuel } = spentSetup();
+  const before = JSON.stringify(b.transactions);
+  const r = L.setSpentThisPeriod(b, key, [{ categoryId: fuel.id, spent: 10000 }, { categoryId: groceries.id, spent: 50000 }], { date: '2026-12-10' });
+  assert.deepEqual(r, { error: 'below-logged', category: groceries, logged: 70000 });
+  assert.equal(JSON.stringify(b.transactions), before, 'all or nothing');
+});
+
+test('adjustments in other periods are left alone', () => {
+  const { b, key, groceries } = spentSetup();
+  b.transactions.push({ id: 'old', date: '2026-11-10', type: 'expense', amount: 1234, categoryId: groceries.id, accountId: null, goalId: null, note: 'Adjustment', adjustment: true });
+  L.setSpentThisPeriod(b, key, [{ categoryId: groceries.id, spent: 70000 }], { date: '2026-12-10' });
+  assert.ok(b.transactions.some((t) => t.id === 'old'));
 });

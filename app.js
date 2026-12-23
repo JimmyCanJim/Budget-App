@@ -5,7 +5,7 @@ import { budget, viewPeriod, setViewPeriod, save, refreshAuto, setRenderer } fro
 import { installTheme, applyAccent } from './ui/theme.js';
 import { dialogOpen } from './ui/dialog.js';
 import { loadNotice, loadAction } from './ui/notice.js';
-import { openTransaction, openAccount, openMove, openPeriodStart, openRingsCustomise, openCategory, openRecurring, openReminder, reminderCalendar, openBudgetSettings } from './ui/forms.js';
+import { openTransaction, openAlreadySpent, openAccount, openMove, openPeriodStart, openRingsCustomise, openCategory, openRecurring, openReminder, reminderCalendar, openBudgetSettings } from './ui/forms.js';
 import { openSwitcher } from './ui/switcher.js';
 import { syncWizard } from './ui/wizard.js';
 import { renderHome } from './ui/views/home.js';
@@ -127,6 +127,7 @@ view.addEventListener('click', (e) => {
   if (d.add === 'account') return openAccount(null);
   if (d.add === 'category-expense') return openCategory(null, 'expense');
   if (d.add === 'category-income') return openCategory(null, 'income');
+  if (d.add === 'already-spent') return openAlreadySpent();
   if (d.add === 'recurring') return openRecurring(null);
   if (d.add === 'reminder') return openReminder(null);
   if (d.budget === 'edit') return openBudgetSettings();

@@ -442,3 +442,56 @@ test('toCSV writes one row per part of a split: the part category and amount, th
       '2026-12-06,expense,Fuel,Debit,7.00,,,\r\n',
   );
 });
+
+test('alreadySpentEntries: one expense per filled category, paid from its account, on the date', () => {
+  const { b, cat } = budget();
+  const groceries = cat('Groceries');
+  const fuel = cat('Fuel');
+  const r = L.alreadySpentEntries(b, {
+    rows: [
+      { categoryId: groceries.id, amount: 118452 },
+      { categoryId: fuel.id, amount: 0 },
+      { categoryId: cat('Eating Out').id, amount: 39070 },
+    ],
+    date: '2026-12-23',
+    note: 'Already spent',
+  });
+  assert.equal(r.entries.length, 2, 'a category left at 0 is skipped');
+  assert.deepEqual(r.entries[0], {
+    type: 'expense',
+    amount: 118452,
+    categoryId: groceries.id,
+    accountId: L.accountById(b, groceries.accountId) ? groceries.accountId : L.defaultIncomeAccountId(b),
+    date: '2026-12-23',
+    note: 'Already spent',
+    goalId: null,
+  });
+  assert.equal(r.entries[1].categoryId, cat('Eating Out').id);
+});
+
+test('alreadySpentEntries refuses no date, no amounts, and a date after a paying account balance date', () => {
+  const { b, cat } = budget();
+  const groceries = cat('Groceries');
+  const rows = [{ categoryId: groceries.id, amount: 5000 }];
+  assert.deepEqual(L.alreadySpentEntries(b, { rows, date: '', note: '' }), { error: 'no-date' });
+  assert.deepEqual(L.alreadySpentEntries(b, { rows: [{ categoryId: groceries.id, amount: 0 }], date: '2026-12-23', note: '' }), { error: 'empty' });
+
+  const payer = L.accountById(b, groceries.accountId) ?? L.accountById(b, L.defaultIncomeAccountId(b));
+  payer.opening = { balance: 100000, date: '2026-12-23' };
+  assert.equal(L.alreadySpentEntries(b, { rows, date: '2026-12-23', note: '' }).entries.length, 1, 'on the balance date: not counted in the balance');
+  assert.deepEqual(L.alreadySpentEntries(b, { rows, date: '2026-12-24', note: '' }), { error: 'after-balance', account: payer, balanceDate: '2026-12-23' });
+
+  // The entries really leave the balance alone and count in the period's spending.
+  const { entries } = L.alreadySpentEntries(b, { rows, date: '2026-12-23', note: '' });
+  for (const e of entries) b.transactions.push({ id: L.uid(), ...e });
+  assert.equal(L.accountBalance(b, payer, '2026-12-31'), 100000);
+  const row = L.periodSummary(b, L.budgetPeriodOf(b, '2026-12-23')).byCategory.find((x) => x.category.id === groceries.id);
+  assert.equal(row.spent, 5000);
+});
+
+test('alreadySpentEntries ignores accounts without a balance and unknown categories', () => {
+  const { b, cat } = budget();
+  for (const a of b.accounts) a.opening = null;
+  const r = L.alreadySpentEntries(b, { rows: [{ categoryId: cat('Groceries').id, amount: 100 }, { categoryId: 'nope', amount: 100 }], date: '2027-03-01', note: '' });
+  assert.equal(r.entries.length, 1);
+});

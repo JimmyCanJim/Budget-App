@@ -112,7 +112,7 @@ export function renderPlan(view) {
 
     <h2>Expense categories</h2>
     <div class="card"><ul class="list">${catRows('expense')}</ul>
-      <div class="btn-row"><button class="btn" data-add="category-expense">Add category</button></div></div>
+      <div class="btn-row"><button class="btn" data-add="category-expense">Add category</button><button class="btn" data-add="already-spent">Add already spent</button></div></div>
 
     <h2>Income categories</h2>
     <div class="card"><ul class="list">${catRows('income')}</ul>

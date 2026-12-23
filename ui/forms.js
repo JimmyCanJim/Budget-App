@@ -194,6 +194,59 @@ export function openTransaction(tx) {
   });
 }
 
+// ---------- Already spent ----------
+
+// Spending from before the budget was started, as one amount per expense category (lib/budget.js
+// alreadySpentEntries). Each filled amount becomes a normal expense on the chosen date, paid from the
+// category's account; the date may not be after that account's balance date.
+export function openAlreadySpent() {
+  const b = budget();
+  const cats = L.categoriesOfKind(b, 'expense');
+  const rows = cats
+    .map(
+      (c) => `<label class="spent-row"><span class="budget-item">${emojiDot(c, 'sm')}<span class="spent-name">${esc(c.name)}</span></span>
+        <input data-spent="${esc(c.id)}" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${esc(c.name)} (R)"></label>`,
+    )
+    .join('');
+  openDialog({
+    title: 'Already spent',
+    body: `
+      <p class="small muted" style="margin:0">For spending you don't want to enter one by one: what you already spent in each category. Each amount becomes one expense on this date.</p>
+      ${field('Date', `<input name="date" type="date" value="${esc(newEntryDate(b))}">`, 'date')}
+      ${field('Note (optional)', `<input name="note" maxlength="80" value="Already spent">`)}
+      <div class="parts-list spent-list">${rows}</div>
+      <p class="small muted spent-total" data-spent-total>Total ${money(0)}</p>
+      <span class="err" data-err="amounts"></span>`,
+    saveLabel: 'Add',
+    onReady(form) {
+      const inputs = [...form.querySelectorAll('[data-spent]')];
+      const total = form.querySelector('[data-spent-total]');
+      const update = () => (total.textContent = `Total ${money(inputs.reduce((s, i) => s + (L.parseAmount(i.value) ?? 0), 0))}`);
+      inputs.forEach((i) => (i.oninput = update));
+    },
+    onSave(form) {
+      const rows = [];
+      for (const input of form.querySelectorAll('[data-spent]')) {
+        const raw = input.value.trim();
+        if (raw === '') continue;
+        const amount = L.parseAmount(raw);
+        if (!amount) return { field: 'amounts', msg: `Check the amount for ${L.categoryById(b, input.dataset.spent).name}, e.g. 150 or 150,50.` };
+        rows.push({ categoryId: input.dataset.spent, amount });
+      }
+      const date = form.date.value;
+      const r = L.alreadySpentEntries(b, { rows, date, note: form.note.value.trim() });
+      if (r.error === 'no-date') return { field: 'date', msg: 'Pick a date.' };
+      if (r.error === 'empty') return { field: 'amounts', msg: 'Enter at least one amount.' };
+      if (r.error === 'after-balance') {
+        return { field: 'date', msg: `${r.account.name}'s balance was set on ${longDate(r.balanceDate)}. Use that day or earlier, so this spending isn't taken off the balance twice.` };
+      }
+      for (const e of r.entries) b.transactions.push({ id: L.uid(), ...e });
+      setViewPeriod(L.budgetPeriodOf(b, date));
+      toast(`Added ${plural(r.entries.length, 'expense')}.`);
+    },
+  });
+}
+
 // ---------- Account ----------
 
 // The card settings block of the account dialog: the optional limit, rate and planned payment.
